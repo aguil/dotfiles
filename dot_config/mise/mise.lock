@@ -328,6 +328,13 @@ url = "https://nodejs.org/dist/v24.14.0/node-v24.14.0-win-x64.zip"
 version = "0.9.5"
 backend = "npm:@aguil/agents"
 
+[[tools."npm:@aguil/work"]]
+version = "0.1.11"
+backend = "npm:@aguil/work"
+
+[tools."npm:@aguil/work".options]
+allow_low_downloads = "true"
+
 [[tools.pre-commit]]
 version = "4.6.0"
 backend = "aqua:pre-commit/pre-commit"
