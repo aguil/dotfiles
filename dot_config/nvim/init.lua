@@ -1874,6 +1874,7 @@ require('lazy').setup({
         'mermaid',
         'powershell',
         'query',
+        'rust',
         'thrift',
         'toml',
         'tsx',
