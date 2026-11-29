@@ -51,10 +51,15 @@ return {
     'stevearc/conform.nvim',
     opts = function(_, opts)
       opts.formatters_by_ft = opts.formatters_by_ft or {}
-      opts.formatters_by_ft.javascript = { 'prettierd', 'prettier', stop_after_first = true }
-      opts.formatters_by_ft.javascriptreact = { 'prettierd', 'prettier', stop_after_first = true }
-      opts.formatters_by_ft.typescript = { 'prettierd', 'prettier', stop_after_first = true }
-      opts.formatters_by_ft.typescriptreact = { 'prettierd', 'prettier', stop_after_first = true }
+      -- Biome projects (biome.json[c] above the file) format with biome;
+      -- everything else keeps prettier.
+      local function js_formatters(bufnr)
+        if vim.fs.root(bufnr, { 'biome.json', 'biome.jsonc' }) then return { 'biome' } end
+        return { 'prettierd', 'prettier', stop_after_first = true }
+      end
+      for _, ft in ipairs { 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' } do
+        opts.formatters_by_ft[ft] = js_formatters
+      end
 
       local previous = opts.format_on_save
       opts.format_on_save = function(bufnr)

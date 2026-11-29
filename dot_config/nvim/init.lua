@@ -1285,6 +1285,8 @@ require('lazy').setup({
         cssls = {},
         -- Diagnostics and fix-all code actions; uses the project's eslint.
         eslint = {},
+        -- Only attaches where a biome.json[c] exists; prefers node_modules/.bin/biome.
+        biome = {},
         pyright = {
           settings = {
             python = {
@@ -1411,6 +1413,7 @@ require('lazy').setup({
           'css-lsp',
           'typescript-language-server',
           'eslint-lsp',
+          'biome',
           'prettierd',
         })
       end
