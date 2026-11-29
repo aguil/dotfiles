@@ -1963,12 +1963,33 @@ require('lazy').setup({
         {}
       )
 
+      -- Parsers compile in the background, so buffers opened at startup can
+      -- finish loading first: their own language has no highlighter, and
+      -- injected code blocks (```rust in markdown) are parsed without the
+      -- new language and never revisited. Once the install finishes, reparse
+      -- and restart highlighting in every open buffer this config manages.
+      local function restart_highlighting()
+        for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+          if vim.api.nvim_buf_is_loaded(buf) and vim.list_contains(filetypes, vim.bo[buf].filetype) then
+            local parser = vim.treesitter.get_parser(buf, nil, { error = false })
+            if parser then parser:invalidate(true) end
+            vim.treesitter.stop(buf)
+            pcall(vim.treesitter.start, buf)
+          end
+        end
+      end
+
+      local installed = require('nvim-treesitter').get_installed()
+      local missing = vim.tbl_filter(function(lang) return not vim.list_contains(installed, lang) end, parsers)
+
       -- mason installs tree-sitter-cli, but its bin dir is often not on PATH
       -- yet when this runs, so a PATH search walks the slow /mnt/c entries
       -- on WSL before reaching a mise shim (~65-125 ms per startup). Stat
       -- mason's copy first; search PATH only when mason does not have one.
       local mason_tree_sitter = vim.fn.stdpath 'data' .. '/mason/bin/tree-sitter'
-      if vim.uv.fs_stat(mason_tree_sitter) or vim.fn.executable 'tree-sitter' == 1 then require('nvim-treesitter').install(parsers) end
+      if #missing > 0 and (vim.uv.fs_stat(mason_tree_sitter) or vim.fn.executable 'tree-sitter' == 1) then
+        require('nvim-treesitter').install(missing):await(function() vim.schedule(restart_highlighting) end)
+      end
       vim.api.nvim_create_autocmd('FileType', {
         pattern = filetypes,
         callback = function() pcall(vim.treesitter.start) end,
