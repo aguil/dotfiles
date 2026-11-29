@@ -1612,6 +1612,11 @@ require('lazy').setup({
       { '<leader>tf', function() require('neotest').run.run(vim.fn.expand '%:p') end, desc = 'Run test file' },
       { '<leader>to', function() require('neotest').output.open() end, desc = 'Test output' },
       { '<leader>tO', function() require('neotest').output_panel.toggle() end, desc = 'Test panel' },
+      { '<leader>tr', function() require('neotest').run.run() end, desc = 'Run nearest test' },
+      { '<leader>tl', function() require('neotest').run.run_last() end, desc = 'Rerun last test' },
+      { '<leader>td', function() require('neotest').run.run { strategy = 'dap' } end, desc = 'Debug nearest test' },
+      { '<leader>ts', function() require('neotest').summary.toggle() end, desc = 'Test summary' },
+      { '<leader>tS', function() require('neotest').run.stop() end, desc = 'Stop test run' },
     },
     dependencies = {
       'nvim-neotest/nvim-nio',
@@ -1620,6 +1625,7 @@ require('lazy').setup({
       'nvim-treesitter/nvim-treesitter',
       'nvim-neotest/neotest-python',
       'marilari88/neotest-vitest',
+      'nvim-neotest/neotest-jest',
     },
     config = function()
       local neotest = require 'neotest'
@@ -1634,6 +1640,10 @@ require('lazy').setup({
             -- pytest_command = { 'python3', '-m', 'pytest' },
           },
           require 'neotest-vitest',
+          -- Only claims files in projects that depend on jest.
+          require 'neotest-jest' {},
+          -- Provided by rustaceanvim (do not also add neotest-rust).
+          require 'rustaceanvim.neotest',
         },
       }
     end,
