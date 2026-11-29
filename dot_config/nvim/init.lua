@@ -1963,7 +1963,12 @@ require('lazy').setup({
         {}
       )
 
-      if vim.fn.executable 'tree-sitter' == 1 then require('nvim-treesitter').install(parsers) end
+      -- mason installs tree-sitter-cli, but its bin dir is often not on PATH
+      -- yet when this runs, so a PATH search walks the slow /mnt/c entries
+      -- on WSL before reaching a mise shim (~65-125 ms per startup). Stat
+      -- mason's copy first; search PATH only when mason does not have one.
+      local mason_tree_sitter = vim.fn.stdpath 'data' .. '/mason/bin/tree-sitter'
+      if vim.uv.fs_stat(mason_tree_sitter) or vim.fn.executable 'tree-sitter' == 1 then require('nvim-treesitter').install(parsers) end
       vim.api.nvim_create_autocmd('FileType', {
         pattern = filetypes,
         callback = function() pcall(vim.treesitter.start) end,
