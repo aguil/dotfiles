@@ -1037,6 +1037,11 @@ require('lazy').setup({
   },
 
   -- LSP Plugins
+  -- JSON/YAML schemas (package.json, tsconfig.json, GitHub workflows, ...).
+  -- Not an lspconfig dependency: lazy.nvim loads it on the first
+  -- require('schemastore') from the jsonls/yamlls before_init hooks.
+  { 'b0o/SchemaStore.nvim', lazy = true, version = false },
+
   {
     -- Main LSP Configuration
     'neovim/nvim-lspconfig',
@@ -1263,8 +1268,19 @@ require('lazy').setup({
 
       local servers = {
         gopls = {},
-        jsonls = {},
-        yamlls = {},
+        jsonls = {
+          settings = { json = { validate = { enable = true } } },
+          before_init = function(_, config) config.settings.json.schemas = require('schemastore').json.schemas() end,
+        },
+        yamlls = {
+          settings = {
+            yaml = {
+              -- Use SchemaStore.nvim's catalog instead of yamlls's own download.
+              schemaStore = { enable = false, url = '' },
+            },
+          },
+          before_init = function(_, config) config.settings.yaml.schemas = require('schemastore').yaml.schemas() end,
+        },
         html = {},
         cssls = {},
         -- Diagnostics and fix-all code actions; uses the project's eslint.
