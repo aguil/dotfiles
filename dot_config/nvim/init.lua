@@ -1411,7 +1411,6 @@ require('lazy').setup({
           'json-lsp',
           'html-lsp',
           'css-lsp',
-          'typescript-language-server',
           'eslint-lsp',
           'biome',
           'prettierd',
