@@ -1037,6 +1037,11 @@ require('lazy').setup({
   },
 
   -- LSP Plugins
+  -- JSON/YAML schemas (package.json, tsconfig.json, GitHub workflows, ...).
+  -- Not an lspconfig dependency: lazy.nvim loads it on the first
+  -- require('schemastore') from the jsonls/yamlls before_init hooks.
+  { 'b0o/SchemaStore.nvim', lazy = true, version = false },
+
   {
     -- Main LSP Configuration
     'neovim/nvim-lspconfig',
@@ -1263,10 +1268,25 @@ require('lazy').setup({
 
       local servers = {
         gopls = {},
-        jsonls = {},
-        yamlls = {},
+        jsonls = {
+          settings = { json = { validate = { enable = true } } },
+          before_init = function(_, config) config.settings.json.schemas = require('schemastore').json.schemas() end,
+        },
+        yamlls = {
+          settings = {
+            yaml = {
+              -- Use SchemaStore.nvim's catalog instead of yamlls's own download.
+              schemaStore = { enable = false, url = '' },
+            },
+          },
+          before_init = function(_, config) config.settings.yaml.schemas = require('schemastore').yaml.schemas() end,
+        },
         html = {},
         cssls = {},
+        -- Diagnostics and fix-all code actions; uses the project's eslint.
+        eslint = {},
+        -- Only attaches where a biome.json[c] exists; prefers node_modules/.bin/biome.
+        biome = {},
         pyright = {
           settings = {
             python = {
@@ -1289,6 +1309,8 @@ require('lazy').setup({
           end,
         },
         markdown_oxide = {},
+        -- TOML (Cargo.toml, mise.toml, ...): schema-aware completion and formatting.
+        taplo = {},
       }
 
       -- Built, registered, and enabled on the first Kotlin buffer (or Kotlin
@@ -1378,6 +1400,7 @@ require('lazy').setup({
         'ktlint',
         'dart-debug-adapter',
         'markdown-oxide',
+        'taplo',
         'tree-sitter-cli',
       }
 
@@ -1388,8 +1411,8 @@ require('lazy').setup({
           'json-lsp',
           'html-lsp',
           'css-lsp',
-          'typescript-language-server',
-          'eslint_d',
+          'eslint-lsp',
+          'biome',
           'prettierd',
         })
       end
@@ -1609,6 +1632,11 @@ require('lazy').setup({
       { '<leader>tf', function() require('neotest').run.run(vim.fn.expand '%:p') end, desc = 'Run test file' },
       { '<leader>to', function() require('neotest').output.open() end, desc = 'Test output' },
       { '<leader>tO', function() require('neotest').output_panel.toggle() end, desc = 'Test panel' },
+      { '<leader>tr', function() require('neotest').run.run() end, desc = 'Run nearest test' },
+      { '<leader>tl', function() require('neotest').run.run_last() end, desc = 'Rerun last test' },
+      { '<leader>td', function() require('neotest').run.run { strategy = 'dap' } end, desc = 'Debug nearest test' },
+      { '<leader>ts', function() require('neotest').summary.toggle() end, desc = 'Test summary' },
+      { '<leader>tS', function() require('neotest').run.stop() end, desc = 'Stop test run' },
     },
     dependencies = {
       'nvim-neotest/nvim-nio',
@@ -1617,6 +1645,7 @@ require('lazy').setup({
       'nvim-treesitter/nvim-treesitter',
       'nvim-neotest/neotest-python',
       'marilari88/neotest-vitest',
+      'nvim-neotest/neotest-jest',
     },
     config = function()
       local neotest = require 'neotest'
@@ -1631,6 +1660,10 @@ require('lazy').setup({
             -- pytest_command = { 'python3', '-m', 'pytest' },
           },
           require 'neotest-vitest',
+          -- Only claims files in projects that depend on jest.
+          require 'neotest-jest' {},
+          -- Provided by rustaceanvim (do not also add neotest-rust).
+          require 'rustaceanvim.neotest',
         },
       }
     end,
@@ -1654,7 +1687,9 @@ require('lazy').setup({
         -- Disable "format_on_save lsp_fallback" for languages that don't
         -- have a well standardized coding style. You can add additional
         -- languages here or re-enable it for the disabled ones.
-        local disable_filetypes = { c = true, cpp = true }
+        -- toml: taplo would reformat every hand-edited TOML file on save;
+        -- format those explicitly with <leader>f instead.
+        local disable_filetypes = { c = true, cpp = true, toml = true }
         if disable_filetypes[vim.bo[bufnr].filetype] then
           return nil
         else
@@ -1874,6 +1909,7 @@ require('lazy').setup({
         'mermaid',
         'powershell',
         'query',
+        'rust',
         'thrift',
         'toml',
         'tsx',
@@ -1927,7 +1963,12 @@ require('lazy').setup({
         {}
       )
 
-      if vim.fn.executable 'tree-sitter' == 1 then require('nvim-treesitter').install(parsers) end
+      -- mason installs tree-sitter-cli, but its bin dir is often not on PATH
+      -- yet when this runs, so a PATH search walks the slow /mnt/c entries
+      -- on WSL before reaching a mise shim (~65-125 ms per startup). Stat
+      -- mason's copy first; search PATH only when mason does not have one.
+      local mason_tree_sitter = vim.fn.stdpath 'data' .. '/mason/bin/tree-sitter'
+      if vim.uv.fs_stat(mason_tree_sitter) or vim.fn.executable 'tree-sitter' == 1 then require('nvim-treesitter').install(parsers) end
       vim.api.nvim_create_autocmd('FileType', {
         pattern = filetypes,
         callback = function() pcall(vim.treesitter.start) end,
@@ -1947,7 +1988,7 @@ require('lazy').setup({
   --  Here are some example plugins that I've included in the Kickstart repository.
   --  Uncomment any of the lines below to enable them (you will need to restart nvim).
   --
-  -- require 'kickstart.plugins.debug',
+  require 'kickstart.plugins.debug',
   -- require 'kickstart.plugins.indent_line',
   -- require 'kickstart.plugins.lint',
   -- require 'kickstart.plugins.autopairs',

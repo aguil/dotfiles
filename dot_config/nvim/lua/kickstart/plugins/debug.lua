@@ -74,13 +74,21 @@ return {
 
       -- You can provide additional configuration to the handlers,
       -- see mason-nvim-dap README for more information
-      handlers = {},
+      handlers = {
+        function(config) require('mason-nvim-dap').default_setup(config) end,
+        -- rustaceanvim registers codelldb itself (`:RustLsp debuggables`).
+        codelldb = function() end,
+        -- js-debug is configured below; mason-nvim-dap has no default for it.
+        js = function() end,
+      },
 
-      -- You'll need to check that you have the required things installed
-      -- online, please don't ask me how to install them :)
+      -- mason-nvim-dap source names (not mason package names).
+      -- delve is left out: current delve needs a newer Go than mise pins, and
+      -- a failed install errors on every load. `:MasonInstall delve` once Go
+      -- is upgraded.
       ensure_installed = {
-        -- Update this to ensure that you have the debuggers for the langs you want
-        'delve',
+        'codelldb',
+        'js',
       },
     }
 
@@ -121,6 +129,71 @@ return {
     dap.listeners.after.event_initialized['dapui_config'] = dapui.open
     dap.listeners.before.event_terminated['dapui_config'] = dapui.close
     dap.listeners.before.event_exited['dapui_config'] = dapui.close
+
+    -- JavaScript / TypeScript via vscode-js-debug (mason `js-debug-adapter`).
+    -- The mason shim starts the DAP server on the port nvim-dap picks.
+    for _, adapter in ipairs { 'pwa-node', 'pwa-chrome' } do
+      dap.adapters[adapter] = {
+        type = 'server',
+        host = 'localhost',
+        port = '${port}',
+        executable = { command = 'js-debug-adapter', args = { '${port}' } },
+      }
+    end
+
+    local js_configurations = {
+      {
+        type = 'pwa-node',
+        request = 'launch',
+        name = 'Node: launch current file',
+        program = '${file}',
+        cwd = '${workspaceFolder}',
+        sourceMaps = true,
+      },
+      {
+        -- TypeScript without a build step; needs `tsx` in the project or on npx.
+        type = 'pwa-node',
+        request = 'launch',
+        name = 'Node: launch current file with tsx',
+        runtimeExecutable = 'npx',
+        runtimeArgs = { 'tsx' },
+        program = '${file}',
+        cwd = '${workspaceFolder}',
+        sourceMaps = true,
+        skipFiles = { '<node_internals>/**', '**/node_modules/**' },
+      },
+      {
+        type = 'pwa-node',
+        request = 'attach',
+        name = 'Node: attach to process',
+        processId = require('dap.utils').pick_process,
+        cwd = '${workspaceFolder}',
+        sourceMaps = true,
+      },
+      {
+        -- Pairs with `node --inspect` (or `--inspect-brk`) on the default port.
+        type = 'pwa-node',
+        request = 'attach',
+        name = 'Node: attach to :9229',
+        port = 9229,
+        cwd = '${workspaceFolder}',
+        sourceMaps = true,
+      },
+      {
+        type = 'pwa-chrome',
+        request = 'launch',
+        name = 'Chrome: launch localhost:3000',
+        url = function()
+          local url = vim.fn.input('URL: ', 'http://localhost:3000')
+          return url ~= '' and url or dap.ABORT
+        end,
+        webRoot = '${workspaceFolder}',
+        sourceMaps = true,
+      },
+    }
+    for _, ft in ipairs { 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' } do
+      dap.configurations[ft] = js_configurations
+    end
 
     -- Install golang specific config
     require('dap-go').setup {
