@@ -7,6 +7,26 @@ return {
     version = '^9',
     lazy = false, -- the plugin lazy-loads itself on the rust filetype
     init = function()
+      -- rustaceanvim probes PATH for cargo-nextest while building its
+      -- defaults (config/internal.lua), before vim.g.rustaceanvim is merged,
+      -- so `tools.enable_nextest` cannot skip it. On WSL a miss walks every
+      -- /mnt/c PATH entry (~80 ms on the first .rs buffer). Answer from
+      -- cargo's bin dir instead, for this one module load only. If the plugin
+      -- renames the module this hook never fires and the slow probe returns.
+      package.preload['rustaceanvim.config.internal'] = function(modname)
+        local path = vim.api.nvim_get_runtime_file('lua/rustaceanvim/config/internal.lua', false)[1]
+        local executable = vim.fn.executable
+        vim.fn.executable = function(name)
+          if name ~= 'cargo-nextest' then return executable(name) end
+          local cargo_home = vim.env.CARGO_HOME or (vim.env.HOME .. '/.cargo')
+          return vim.uv.fs_stat(cargo_home .. '/bin/cargo-nextest') and 1 or 0
+        end
+        local ok, mod = pcall(function() return assert(loadfile(path))(modname) end)
+        vim.fn.executable = executable -- restored even if the load failed
+        if not ok then error(mod, 0) end
+        return mod
+      end
+
       -- A function so blink.cmp is only required when the first Rust buffer opens.
       vim.g.rustaceanvim = function()
         return {
