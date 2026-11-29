@@ -1289,6 +1289,8 @@ require('lazy').setup({
           end,
         },
         markdown_oxide = {},
+        -- TOML (Cargo.toml, mise.toml, ...): schema-aware completion and formatting.
+        taplo = {},
       }
 
       -- Built, registered, and enabled on the first Kotlin buffer (or Kotlin
@@ -1378,6 +1380,7 @@ require('lazy').setup({
         'ktlint',
         'dart-debug-adapter',
         'markdown-oxide',
+        'taplo',
         'tree-sitter-cli',
       }
 
@@ -1654,7 +1657,9 @@ require('lazy').setup({
         -- Disable "format_on_save lsp_fallback" for languages that don't
         -- have a well standardized coding style. You can add additional
         -- languages here or re-enable it for the disabled ones.
-        local disable_filetypes = { c = true, cpp = true }
+        -- toml: taplo would reformat every hand-edited TOML file on save;
+        -- format those explicitly with <leader>f instead.
+        local disable_filetypes = { c = true, cpp = true, toml = true }
         if disable_filetypes[vim.bo[bufnr].filetype] then
           return nil
         else

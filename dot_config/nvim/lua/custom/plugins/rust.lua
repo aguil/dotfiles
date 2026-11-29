@@ -42,6 +42,23 @@ return {
   },
 
   {
+    -- Crate versions, features and docs inside Cargo.toml, served through an
+    -- in-process language server so completion reaches blink.cmp and code
+    -- actions show up under gra.
+    'saecki/crates.nvim',
+    version = '^0.7',
+    event = { 'BufRead Cargo.toml' },
+    opts = {
+      lsp = {
+        enabled = true,
+        actions = true,
+        completion = true,
+        hover = true,
+      },
+    },
+  },
+
+  {
     'folke/which-key.nvim',
     optional = true,
     opts = function(_, opts)
