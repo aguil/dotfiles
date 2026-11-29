@@ -6,6 +6,18 @@ return {
       'neovim/nvim-lspconfig',
     },
     ft = { 'javascript', 'javascriptreact', 'typescript', 'typescriptreact' },
+    init = function()
+      -- The eslint server comes from vim.lsp.enable in init.lua; its
+      -- LspEslintFixAll command is buffer-local, so map it on attach.
+      vim.api.nvim_create_autocmd('LspAttach', {
+        group = vim.api.nvim_create_augroup('eslint-attach', { clear = true }),
+        callback = function(event)
+          local client = vim.lsp.get_client_by_id(event.data.client_id)
+          if not client or client.name ~= 'eslint' then return end
+          vim.keymap.set('n', '<leader>cE', '<cmd>LspEslintFixAll<CR>', { buffer = event.buf, desc = 'ESLint: fix all' })
+        end,
+      })
+    end,
     config = function()
       require('typescript-tools').setup {
         settings = {
@@ -67,10 +79,8 @@ return {
     config = function()
       local lint = require 'lint'
       lint.linters_by_ft = lint.linters_by_ft or {}
-      lint.linters_by_ft.javascript = { 'eslint_d' }
-      lint.linters_by_ft.javascriptreact = { 'eslint_d' }
-      lint.linters_by_ft.typescript = { 'eslint_d' }
-      lint.linters_by_ft.typescriptreact = { 'eslint_d' }
+      -- JS/TS: ESLint runs as a language server (see `eslint` in init.lua),
+      -- which also supplies its fixes as code actions.
 
       -- Prose: Vale (on PATH via mise). markdownlint removed in favour of Vale rules.
       lint.linters_by_ft.markdown = { 'vale' }
@@ -78,16 +88,12 @@ return {
       lint.linters_by_ft.rst = { 'vale' }
 
       local lint_autocmd_ft = {
-        javascript = true,
-        javascriptreact = true,
-        typescript = true,
-        typescriptreact = true,
         markdown = true,
         text = true,
         rst = true,
       }
 
-      local lint_augroup = vim.api.nvim_create_augroup('lint-typescript', { clear = true })
+      local lint_augroup = vim.api.nvim_create_augroup('lint-prose', { clear = true })
       vim.api.nvim_create_autocmd({ 'BufEnter', 'BufWritePost', 'InsertLeave' }, {
         group = lint_augroup,
         callback = function()

@@ -1267,6 +1267,8 @@ require('lazy').setup({
         yamlls = {},
         html = {},
         cssls = {},
+        -- Diagnostics and fix-all code actions; uses the project's eslint.
+        eslint = {},
         pyright = {
           settings = {
             python = {
@@ -1392,7 +1394,7 @@ require('lazy').setup({
           'html-lsp',
           'css-lsp',
           'typescript-language-server',
-          'eslint_d',
+          'eslint-lsp',
           'prettierd',
         })
       end
