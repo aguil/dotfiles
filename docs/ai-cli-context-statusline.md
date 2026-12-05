@@ -43,20 +43,23 @@ not a passive user alert. Cursor relies on the statusline + BEL.
 
 ## Source → applied
 
-| Source                                                  | Target                                                      |
-| ------------------------------------------------------- | ----------------------------------------------------------- |
-| `dot_local/bin/executable_ai-statusline`                | `~/.local/bin/ai-statusline`                                |
-| `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                 |
-| `dot_claude/modify_settings.json`                       | merges `statusLine` + `Stop` into `~/.claude/settings.json` |
-| `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                 |
-| `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`        |
+| Source                                                  | Target                                                                     |
+| ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `dot_local/bin/executable_ai-statusline`                | `~/.local/bin/ai-statusline`                                               |
+| `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                                |
+| `dot_claude/modify_settings.json`                       | merges `outputStyle`, `statusLine` + `Stop` into `~/.claude/settings.json` |
+| `dot_claude/output-styles/neon-terse.md`                | `~/.claude/output-styles/neon-terse.md`                                    |
+| `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                                |
+| `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`                       |
 
 Neither config is fully managed. `cli-config.json` keeps model/auth/state local
 and the run-after only sets the `statusLine` object. `settings.json` is a
 chezmoi `modify_` script: it receives the current file on stdin and rewrites
-only `statusLine` and this repo's `Stop` hook, so `theme`, `permissions`, MCP
-servers, and any other hooks you add locally are preserved. Because it is a
-managed target, `chezmoi diff ~/.claude/settings.json` still previews changes.
+only `outputStyle`, `statusLine`, and this repo's `Stop` hook, so `theme`,
+`permissions`, MCP servers, and any other hooks you add locally are preserved.
+`outputStyle` is set to `neon-terse` on every apply, replacing any style picked
+locally with `/output-style`. Because it is a managed target,
+`chezmoi diff ~/.claude/settings.json` still previews changes.
 
 The `Stop` entry is matched by command, so repeated applies rewrite it in place
 instead of stacking duplicates. If `jq` is missing, or the file is not valid
@@ -78,6 +81,7 @@ defaults. A missing or non-integer value falls back to the window defaults.
 chezmoi apply ~/.local/bin/ai-statusline \
   ~/.local/bin/lib/ai-context-thresholds.sh \
   ~/.claude/settings.json \
+  ~/.claude/output-styles/neon-terse.md \
   ~/.claude/hooks/context-threshold-stop.sh
 # run_after_25 merges Cursor statusLine on full apply; or run it once:
 bash ~/.local/share/chezmoi/.chezmoiscripts/run_after_25-cursor-statusline.sh

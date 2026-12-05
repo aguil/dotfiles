@@ -1,6 +1,6 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-Merge this repo's statusLine, Stop hook, and tool hooks into
+Merge this repo's outputStyle, statusLine, Stop hook, and tool hooks into
 ~/.claude/settings.json.
 
 chezmoi passes the current target content as .chezmoi.stdin and uses the
@@ -25,6 +25,7 @@ Output is re-serialized, so object keys come out sorted.
 {{- else -}}
 {{- $settings := fromJson $raw -}}
 {{- $home := .chezmoi.homeDir -}}
+{{- $_ := set $settings "outputStyle" "neon-terse" -}}
 {{- $_ := set $settings "statusLine" (dict "type" "command" "command" (printf "%s/.local/bin/ai-statusline" $home) "padding" 2) -}}
 {{- $hooks := get $settings "hooks" | default dict -}}
 {{- /* [event, matcher ("" for none), command]. Entries are matched by command,
