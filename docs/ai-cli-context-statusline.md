@@ -48,6 +48,7 @@ not a passive user alert. Cursor relies on the statusline + BEL.
 | `dot_local/bin/executable_ai-statusline`                | `~/.local/bin/ai-statusline`                                               |
 | `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                                |
 | `dot_claude/modify_settings.json`                       | merges `outputStyle`, `statusLine` + `Stop` into `~/.claude/settings.json` |
+| `dot_claude/output-styles/neon-terse.md`                | `~/.claude/output-styles/neon-terse.md`                                    |
 | `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                                |
 | `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`                       |
 
@@ -80,6 +81,7 @@ defaults. A missing or non-integer value falls back to the window defaults.
 chezmoi apply ~/.local/bin/ai-statusline \
   ~/.local/bin/lib/ai-context-thresholds.sh \
   ~/.claude/settings.json \
+  ~/.claude/output-styles/neon-terse.md \
   ~/.claude/hooks/context-threshold-stop.sh
 # run_after_25 merges Cursor statusLine on full apply; or run it once:
 bash ~/.local/share/chezmoi/.chezmoiscripts/run_after_25-cursor-statusline.sh
