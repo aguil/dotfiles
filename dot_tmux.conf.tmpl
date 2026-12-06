@@ -24,6 +24,12 @@ set-option -sg escape-time 0
 set-option -g default-terminal "tmux-256color"
 set-option -as terminal-features ",xterm-256color:RGB"
 set-option -as terminal-features ",xterm-ghostty:RGB"
+{{- if and (eq .chezmoi.os "linux") (ne (env "WSL_DISTRO_NAME") "") }}
+# Windows Terminal draws sixel but tmux does not detect it. tmux 3.6+ built
+# with --enable-sixel (linux/wsl/tmux-sixel.sh) then draws images natively;
+# older or sixel-less builds ignore this or show a text placeholder.
+set-option -as terminal-features ",xterm-256color:sixel"
+{{- end }}
 
 # Helps Meta/arrow sequences in xterm-compatible terminals (iTerm2, Kitty, Ghostty).
 # Enables Option-based bindings below when the GUI app sends Esc-prefixed keys.

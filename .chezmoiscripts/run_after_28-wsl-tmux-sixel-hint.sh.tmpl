@@ -1,0 +1,15 @@
+{{ if and (eq .chezmoi.os "linux") (ne (env "WSL_DISTRO_NAME") "") -}}
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Hint only: the build installs apt packages with sudo and takes a minute,
+# which an apply must not do. See linux/wsl/tmux-sixel.md.
+script="{{ .chezmoi.sourceDir }}/linux/wsl/tmux-sixel.sh"
+if [[ ! -f "$script" ]]; then
+  exit 0
+fi
+
+if ! bash "$script" --check >/dev/null 2>&1; then
+  printf 'chezmoi: tmux is not the sixel-enabled build, so images in tmux need passthrough and vanish on redraw. Run: bash %s\n' "$script" >&2
+fi
+{{ end -}}
