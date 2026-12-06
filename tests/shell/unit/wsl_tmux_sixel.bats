@@ -96,3 +96,23 @@ EOF
   [[ "$output" == *"not with sudo"* ]]
   [ ! -e "$TMUX_SIXEL_BIN_DIR/tmux" ]
 }
+
+@test "apply links nothing when the tarball checksum does not match" {
+  mkdir -p "$WORK/mock"
+  # Every build dependency reports installed, so sudo is never reached.
+  printf '#!/bin/sh\nprintf "install ok installed"\n' >"$WORK/mock/dpkg-query"
+  printf '#!/bin/sh\necho "sudo must not run" >&2; exit 99\n' >"$WORK/mock/sudo"
+  cat >"$WORK/mock/curl" <<'MOCK'
+#!/usr/bin/env bash
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then echo "not the real tarball" >"$2"; fi
+  shift
+done
+MOCK
+  chmod +x "$WORK/mock/dpkg-query" "$WORK/mock/sudo" "$WORK/mock/curl"
+  run env PATH="$WORK/mock:$PATH" WSL_DISTRO_NAME=test TMUX_SIXEL_EUID=1000 bash "$SCRIPT" --apply
+  [ "$status" -eq 2 ]
+  [[ "$output" == *"checksum mismatch"* ]]
+  [ ! -e "$TMUX_SIXEL_BIN_DIR/tmux" ]
+  [ ! -d "$PREFIX" ]
+}
