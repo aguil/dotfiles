@@ -102,7 +102,7 @@ EOF
   write_markdown
   run env PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --here "$TMP_CASE_DIR/page.md"
   assert_status 1 "$status"
-  assert_contains "$output" "--here needs a terminal"
+  assert_contains "$output" "drawing here needs a terminal"
   [ ! -e "$MOCK_CALLS" ]
 }
 
@@ -123,4 +123,12 @@ EOF
   assert_contains "$output" "tmux pane %9"
   assert_contains "$(cat "$MOCK_CALLS")" "split-window -d "
   assert_contains "$(cat "$MOCK_CALLS")" "TERM_GRAPHICS=sixel"
+}
+
+@test "outside tmux it refuses a non-terminal stdout before rendering" {
+  write_markdown
+  run env -u TMUX PATH="$MOCK_BIN:$PATH" TERM_GRAPHICS=sixel bash "$SCRIPT" "$TMP_CASE_DIR/page.md"
+  assert_status 1 "$status"
+  assert_contains "$output" "drawing here needs a terminal"
+  [ ! -e "$MOCK_CALLS" ]
 }

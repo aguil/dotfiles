@@ -67,8 +67,12 @@ case "$block" in
   '' | *[!0-9]* | 0) die "--block must be a positive number" ;;
 esac
 
-if [ "$here" -eq 1 ] && [ "$png_only" -eq 0 ] && [ "$open_only" -eq 0 ] && [ ! -t 1 ]; then
-  die "--here needs a terminal on stdout; use --png or --open"
+# Drawing in this terminal (--here, or no tmux to open a pane in) writes image
+# escapes to stdout. Refuse when stdout is not a terminal, such as an agent's
+# captured output, before rendering anything.
+if { [ "$here" -eq 1 ] || [ -z "${TMUX:-}" ]; } &&
+  [ "$png_only" -eq 0 ] && [ "$open_only" -eq 0 ] && [ ! -t 1 ]; then
+  die "drawing here needs a terminal on stdout; use --png or --open"
 fi
 
 bg="${VIZ_BG:-white}"
