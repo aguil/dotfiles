@@ -35,10 +35,17 @@ case "$mode" in
     case "$mode" in
       *-passthrough) note=" Passthrough images vanish when tmux redraws; press r in the viz-show pane to redraw." ;;
     esac
+    # viz-show opens a split only inside tmux. Outside it, viz-show draws in
+    # place and refuses a non-terminal stdout, which a tool call always has.
+    if [ -n "${TMUX:-}" ]; then
+      offer="offer \`viz-show <file>\` (\`--block N\` for markdown): it opens a tmux split without taking focus."
+    else
+      offer="suggest the user run \`viz-show <file>\` (\`--block N\` for markdown) in their own shell; it draws in place and fails from a tool call, where \`viz-show --open <file>\` opens the desktop viewer instead."
+    fi
     printf '%s\n' \
       "Display surface: terminal (Claude Code CLI). Inline images: $mode." \
       "Replies render as text: keep visuals text-native (trees, diffs, pseudocode, short Mermaid)." \
-      "For an SVG, Mermaid file or a markdown page's mermaid block that reads better rendered, offer \`viz-show <file>\` (\`--block N\` for markdown): it opens a tmux split without taking focus. Never write image escape sequences into tool output.$note"
+      "For an SVG, Mermaid file or a markdown page's mermaid block that reads better rendered, $offer Never write image escape sequences into tool output.$note"
     ;;
   none)
     printf '%s\n' \

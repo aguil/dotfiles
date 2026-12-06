@@ -48,9 +48,11 @@ few lines that Claude Code adds to the session context: the display surface
 (from `CLAUDE_CODE_ENTRYPOINT`) and the image protocol `term-graphics` reports.
 In a terminal with image support it points the agent at `viz-show <file>` for
 SVG and Mermaid that read better rendered, and tells it never to write image
-escapes into tool output. Without image support it suggests `viz-show --open`.
-It prints nothing if `term-graphics` is missing or fails, so it never blocks a
-session.
+escapes into tool output. Inside tmux, `viz-show` opens a split, so the agent
+can run it. Outside tmux, `viz-show` draws in place and fails from a tool call,
+so the agent asks the user to run it or uses `viz-show --open`. Without image
+support it suggests `viz-show --open`. It prints nothing if `term-graphics` is
+missing or fails, so it never blocks a session.
 
 ## Source → applied
 

@@ -21,22 +21,33 @@ fake_term_graphics() {
   chmod +x "$TERM_GRAPHICS_BIN"
 }
 
-@test "sixel terminal gets the viz-show guidance" {
+@test "sixel terminal in tmux gets the viz-show split guidance" {
   fake_term_graphics sixel
-  run env CLAUDE_CODE_ENTRYPOINT=cli bash "$SCRIPT" </dev/null
+  run env CLAUDE_CODE_ENTRYPOINT=cli TMUX=/tmp/s,1,0 bash "$SCRIPT" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Inline images: sixel."* ]]
   [[ "$output" == *"viz-show <file>"* ]]
+  [[ "$output" == *"opens a tmux split"* ]]
   [[ "$output" == *"Never write image escape sequences"* ]]
   [[ "$output" != *"vanish"* ]]
 }
 
 @test "passthrough mode warns that images vanish on redraw" {
   fake_term_graphics sixel-passthrough
-  run env CLAUDE_CODE_ENTRYPOINT=cli bash "$SCRIPT" </dev/null
+  run env CLAUDE_CODE_ENTRYPOINT=cli TMUX=/tmp/s,1,0 bash "$SCRIPT" </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"Inline images: sixel-passthrough."* ]]
   [[ "$output" == *"vanish"* ]]
+}
+
+@test "outside tmux it does not promise a split and steers tool calls to --open" {
+  fake_term_graphics kitty
+  run env -u TMUX CLAUDE_CODE_ENTRYPOINT=cli bash "$SCRIPT" </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Inline images: kitty."* ]]
+  [[ "$output" != *"tmux split"* ]]
+  [[ "$output" == *"in their own shell"* ]]
+  [[ "$output" == *"viz-show --open <file>"* ]]
 }
 
 @test "no image support points at viz-show --open" {
