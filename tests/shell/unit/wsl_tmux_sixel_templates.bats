@@ -47,3 +47,35 @@ needs_linux_chezmoi() {
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+# Render the hint against a fake source dir whose tmux-sixel.sh records its
+# arguments and fails --check, then run it.
+run_hint_against_stub() {
+  local check_status="$1"
+  mkdir -p "$WORK/src/linux/wsl"
+  cat >"$WORK/src/linux/wsl/tmux-sixel.sh" <<STUB
+#!/usr/bin/env bash
+echo "\$*" >>"$WORK/calls"
+exit $check_status
+STUB
+  WSL_DISTRO_NAME=test chezmoi execute-template --source "$WORK/src" \
+    <"$REPO_ROOT/.chezmoiscripts/run_after_28-wsl-tmux-sixel-hint.sh.tmpl" >"$WORK/hint.sh"
+  run bash "$WORK/hint.sh"
+}
+
+@test "the apply hint only runs --check and prints the build command" {
+  needs_linux_chezmoi
+  run_hint_against_stub 1
+  [ "$status" -eq 0 ]
+  [ "$(cat "$WORK/calls")" = "--check" ]
+  [[ "$output" == *"Run: bash $WORK/src/linux/wsl/tmux-sixel.sh"* ]]
+  # No command line (comments aside) may build or escalate.
+  ! grep -v '^[[:space:]]*#' "$WORK/hint.sh" | grep -Eq 'sudo|--apply'
+}
+
+@test "the apply hint is silent when the build is in place" {
+  needs_linux_chezmoi
+  run_hint_against_stub 0
+  [ "$status" -eq 0 ]
+  [ -z "$output" ]
+}
