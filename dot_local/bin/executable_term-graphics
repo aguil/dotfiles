@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Print which inline image protocol the current terminal can display:
+#
+#   sixel               terminal draws sixel directly (or tmux does, natively)
+#   sixel-passthrough   sixel works only wrapped in tmux DCS passthrough
+#   kitty               kitty graphics protocol, no multiplexer in between
+#   kitty-passthrough   kitty graphics through tmux passthrough
+#   none                no known image support
+#
+# Usage: term-graphics [--explain]
+#
+# --explain also prints the facts behind the answer on stderr. TERM_GRAPHICS
+# overrides detection with any of the values above.
+#
+# Needs no tty, so hooks can call it. Detection is by environment and tmux
+# state, not by querying the terminal, which a hook cannot do.
+
+set -euo pipefail
+
+explain=0
+case "${1:-}" in
+  --explain) explain=1 ;;
+  "") ;;
+  -h | --help)
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    exit 0
+    ;;
+  *)
+    printf 'term-graphics: unknown argument: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
+note() {
+  if [ "$explain" -eq 1 ]; then printf 'term-graphics: %s\n' "$*" >&2; fi
+}
+
+answer() {
+  note "result: $1"
+  printf '%s\n' "$1"
+  exit 0
+}
+
+case "${TERM_GRAPHICS:-}" in
+  sixel | sixel-passthrough | kitty | kitty-passthrough | none)
+    note "TERM_GRAPHICS override"
+    answer "$TERM_GRAPHICS"
+    ;;
+esac
+
+lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+
+is_wsl() {
+  case "$(lower "$(uname -r 2>/dev/null || true)")" in
+    *microsoft*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Protocol of the terminal emulator itself, from a TERM-like name plus env.
+# Windows Terminal sets WT_SESSION; tmux copies it into panes from the client.
+outer_protocol() {
+  local name
+  name="$(lower "$1")"
+  if [ -n "${KITTY_WINDOW_ID:-}" ] || [ -n "${WEZTERM_PANE:-}" ] || [ -n "${GHOSTTY_RESOURCES_DIR:-}" ]; then
+    echo kitty
+    return
+  fi
+  case "$name" in
+    *kitty* | *ghostty* | *wezterm*)
+      echo kitty
+      return
+      ;;
+    *foot* | *mlterm* | *contour*)
+      echo sixel
+      return
+      ;;
+  esac
+  case "$(lower "${TERM_PROGRAM:-}")" in
+    ghostty | wezterm)
+      echo kitty
+      return
+      ;;
+  esac
+  if [ -n "${WT_SESSION:-}" ] && is_wsl; then
+    echo sixel
+    return
+  fi
+  echo none
+}
+
+if [ -z "${TMUX:-}" ] || ! command -v tmux >/dev/null 2>&1; then
+  note "no tmux; TERM=${TERM:-} TERM_PROGRAM=${TERM_PROGRAM:-} WT_SESSION=${WT_SESSION:+set}"
+  answer "$(outer_protocol "${TERM:-}")"
+fi
+
+# Inside tmux: TERM and TERM_PROGRAM describe tmux, so ask it about the client.
+IFS='|' read -r client_term features cell_w <<<"$(tmux display-message -p '#{client_termname}|#{client_termfeatures}|#{client_cell_width}' 2>/dev/null || true)"
+passthrough="$(tmux show-options -Apv allow-passthrough 2>/dev/null | tail -n 1 || true)"
+note "tmux client_termname=${client_term:-?} features=${features:-?} cell_width=${cell_w:-?} allow-passthrough=${passthrough:-?}"
+
+outer="$(outer_protocol "${client_term:-}")"
+note "outer terminal protocol: $outer"
+
+# Native tmux sixel needs the sixel feature and a known cell size. Without a
+# cell size, tmux 3.4 draws a "SIXEL IMAGE (WxH)" text placeholder instead.
+case ",${features:-}," in
+  *,sixel,*)
+    if [ "${cell_w:-0}" -gt 0 ] 2>/dev/null; then answer sixel; fi
+    note "tmux has the sixel feature but no cell size; native sixel would fall back to text"
+    ;;
+esac
+
+case "$passthrough" in
+  on | all) ;;
+  *)
+    note "allow-passthrough is off; nothing can reach the outer terminal"
+    answer none
+    ;;
+esac
+
+case "$outer" in
+  sixel) answer sixel-passthrough ;;
+  kitty) answer kitty-passthrough ;;
+  *) answer none ;;
+esac

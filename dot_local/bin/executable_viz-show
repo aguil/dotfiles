@@ -1,0 +1,280 @@
+#!/usr/bin/env bash
+# Show a diagram or image in the terminal, using whatever term-graphics reports.
+#
+# Usage: viz-show [options] FILE
+#
+#   FILE        .png .jpg .jpeg .gif .webp, .svg, .mmd/.mermaid, or .md (its
+#               Nth fenced mermaid block)
+#   --here      draw in this terminal instead of opening a tmux pane
+#   --block N   which mermaid block of a .md file to draw (default 1)
+#   --png       only rasterize; print the cached PNG path and exit
+#   --open      open the file in the desktop viewer instead (wslview/xdg-open)
+#
+# Inside tmux, viz-show opens a split below the current pane without taking
+# focus, and draws there. Images sent through tmux passthrough are not tracked
+# by tmux, so a redraw erases them; press r in the pane to draw again, any other
+# key to close it. Without image support it falls back to --open.
+#
+# Env: VIZ_CELL_PX (cell size in pixels, default 10x20, measured in Windows
+# Terminal; tmux 3.4 reports none), VIZ_BG (background for SVG and Mermaid,
+# default white), TERM_GRAPHICS (see term-graphics).
+
+set -euo pipefail
+
+prog="viz-show"
+here=0
+block=1
+png_only=0
+open_only=0
+file=""
+
+die() {
+  printf '%s: %s\n' "$prog" "$*" >&2
+  exit 1
+}
+
+usage() { sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --here) here=1 ;;
+    --png) png_only=1 ;;
+    --open) open_only=1 ;;
+    --block)
+      [ $# -ge 2 ] || die "--block needs a number"
+      block="$2"
+      shift
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -*) die "unknown option: $1" ;;
+    *)
+      [ -z "$file" ] || die "only one FILE is allowed"
+      file="$1"
+      ;;
+  esac
+  shift
+done
+
+[ -n "$file" ] || {
+  usage >&2
+  exit 2
+}
+[ -f "$file" ] || die "no such file: $file"
+case "$block" in
+  '' | *[!0-9]* | 0) die "--block must be a positive number" ;;
+esac
+
+if [ "$here" -eq 1 ] && [ "$png_only" -eq 0 ] && [ "$open_only" -eq 0 ] && [ ! -t 1 ]; then
+  die "--here needs a terminal on stdout; use --png or --open"
+fi
+
+bg="${VIZ_BG:-white}"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/viz-show"
+mkdir -p "$cache_dir"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+lower_ext() {
+  local base="${1##*/}"
+  case "$base" in
+    *.*) printf '%s' "${base##*.}" | tr '[:upper:]' '[:lower:]' ;;
+    *) printf '' ;;
+  esac
+}
+
+cache_key() {
+  {
+    printf '%s\n%s\n' "$bg" "$2"
+    cat "$1"
+  } | sha256sum | cut -c1-16
+}
+
+# Print the Nth ```mermaid block of a markdown file.
+mermaid_block() {
+  awk -v want="$2" '
+    /^[[:space:]]*```+[[:space:]]*mermaid[[:space:]]*$/ { n++; inside = (n == want); next }
+    inside && /^[[:space:]]*```/ { exit }
+    inside { print }
+  ' "$1"
+}
+
+svg_to_png() {
+  local in="$1" out="$2"
+  if have resvg; then
+    resvg --background "$bg" "$in" "$out"
+  elif have rsvg-convert; then
+    rsvg-convert --background-color "$bg" -o "$out" "$in"
+  elif have resvg.exe && have wslpath; then
+    resvg.exe --background "$bg" "$(wslpath -w "$in")" "$(wslpath -w "$out")"
+  elif have convert; then
+    printf '%s: no resvg or rsvg-convert; ImageMagick ignores SVG <style>, so colors may be off\n' "$prog" >&2
+    convert -background "$bg" "$in" -flatten "$out"
+  else
+    die "need resvg, rsvg-convert, or ImageMagick to draw SVG"
+  fi
+}
+
+mermaid_to_png() {
+  local in="$1" out="$2"
+  have mmdc || die "need mmdc to draw Mermaid (mise use -g npm:@mermaid-js/mermaid-cli)"
+  mmdc --quiet -i "$in" -o "$out" -b "$bg" -s 2 >/dev/null
+}
+
+# Print a PNG (or other raster) path for FILE, converting into the cache.
+to_raster() {
+  local src="$1" ext key out tmp
+  ext="$(lower_ext "$src")"
+  case "$ext" in
+    png | jpg | jpeg | gif | webp)
+      printf '%s\n' "$src"
+      return
+      ;;
+    svg)
+      key="$(cache_key "$src" svg)"
+      out="$cache_dir/$key.png"
+      [ -s "$out" ] || svg_to_png "$src" "$out"
+      ;;
+    mmd | mermaid)
+      key="$(cache_key "$src" mmd)"
+      out="$cache_dir/$key.png"
+      [ -s "$out" ] || mermaid_to_png "$src" "$out"
+      ;;
+    md | markdown)
+      tmp="$(mktemp "$cache_dir/block.XXXXXX")"
+      mermaid_block "$src" "$block" >"$tmp"
+      if [ ! -s "$tmp" ]; then
+        rm -f "$tmp"
+        die "no mermaid block #$block in $src"
+      fi
+      key="$(cache_key "$tmp" mmd)"
+      out="$cache_dir/$key.png"
+      if [ ! -s "$out" ]; then
+        mv "$tmp" "$tmp.mmd"
+        mermaid_to_png "$tmp.mmd" "$out" || {
+          rm -f "$tmp.mmd"
+          exit 1
+        }
+        rm -f "$tmp.mmd"
+      else
+        rm -f "$tmp"
+      fi
+      ;;
+    *) die "unsupported file type: .$ext" ;;
+  esac
+  printf '%s\n' "$out"
+}
+
+open_external() {
+  local target="$1"
+  if have wslview; then
+    wslview "$target"
+  elif have xdg-open; then
+    xdg-open "$target" >/dev/null 2>&1 &
+  elif have open; then
+    open "$target"
+  else
+    printf '%s\n' "$target"
+  fi
+}
+
+# Wrap stdin in tmux DCS passthrough: ESC P tmux; <data, ESC doubled> ESC \
+tmux_wrap() {
+  printf '\033Ptmux;'
+  sed 's/\x1b/\x1b\x1b/g'
+  printf '\033\134'
+}
+
+# Largest pixel box that fits the current terminal, leaving 2 rows for the
+# prompt line.
+fit_box() {
+  local cell="${VIZ_CELL_PX:-10x20}" cw ch cols rows
+  cw="${cell%x*}"
+  ch="${cell#*x}"
+  cols="$(tput cols 2>/dev/null || echo 80)"
+  rows="$(tput lines 2>/dev/null || echo 24)"
+  [ "$rows" -gt 3 ] || rows=4
+  printf '%s %s\n' "$((cols * cw))" "$(((rows - 2) * ch))"
+}
+
+draw() {
+  local img="$1" mode="$2" box_w box_h img_w img_h args=()
+  read -r box_w box_h <<<"$(fit_box)"
+  if have identify; then
+    read -r img_w img_h <<<"$(identify -format '%w %h' "${img}[0]" 2>/dev/null || echo '0 0')"
+    if [ "${img_w:-0}" -gt 0 ] && [ "${img_h:-0}" -gt 0 ]; then
+      # Scale down to fit, keeping aspect; never scale up.
+      if [ $((img_w * box_h)) -gt $((img_h * box_w)) ]; then
+        [ "$img_w" -le "$box_w" ] || args=(-w "$box_w")
+      else
+        [ "$img_h" -le "$box_h" ] || args=(-h "$box_h")
+      fi
+    fi
+  fi
+  case "$mode" in
+    sixel) img2sixel "${args[@]}" "$img" ;;
+    sixel-passthrough) img2sixel "${args[@]}" "$img" | tmux_wrap ;;
+    kitty) kitten icat --align left "$img" ;;
+    kitty-passthrough) kitten icat --align left --passthrough tmux "$img" ;;
+  esac
+}
+
+if [ "$open_only" -eq 1 ]; then
+  open_external "$file"
+  exit 0
+fi
+
+raster="$(to_raster "$file")"
+if [ "$png_only" -eq 1 ]; then
+  printf '%s\n' "$raster"
+  exit 0
+fi
+
+# term-graphics lives next to this script; fall back to that before PATH is set.
+term_graphics="$(command -v term-graphics 2>/dev/null || true)"
+if [ -z "$term_graphics" ]; then
+  for candidate in "${0%/*}/term-graphics" "${0%/*}/executable_term-graphics"; do
+    if [ -f "$candidate" ]; then
+      term_graphics="$candidate"
+      break
+    fi
+  done
+fi
+mode="none"
+if [ -n "$term_graphics" ]; then mode="$(bash "$term_graphics" 2>/dev/null || echo none)"; fi
+case "$mode" in
+  sixel | sixel-passthrough) have img2sixel || mode=none ;;
+  kitty | kitty-passthrough) have kitten || mode=none ;;
+  *) mode=none ;;
+esac
+
+if [ "$mode" = none ]; then
+  printf '%s: no inline image support here; opening %s\n' "$prog" "$raster" >&2
+  open_external "$raster"
+  exit 0
+fi
+
+if [ "$here" -eq 0 ] && [ -n "${TMUX:-}" ]; then
+  self="$(command -v "$0" 2>/dev/null || printf '%s' "$0")"
+  case "$self" in /*) ;; *) self="$PWD/$self" ;; esac
+  pane="$(tmux split-window -d -v -l 40% -P -F '#{pane_id}' -c "$PWD" \
+    -e "TERM_GRAPHICS=$mode" -e "VIZ_CELL_PX=${VIZ_CELL_PX:-10x20}" \
+    "$(printf 'bash %q --here %q || read -rsn1' "$self" "$raster")")"
+  printf '%s: drawing %s in tmux pane %s\n' "$prog" "$raster" "$pane" >&2
+  exit 0
+fi
+
+# --here: draw, then wait so the pane stays open. r redraws.
+while :; do
+  clear
+  draw "$raster" "$mode"
+  printf '\n[r] redraw  [any key] close  %s' "${file##*/}"
+  if [ ! -t 0 ]; then
+    printf '\n'
+    break
+  fi
+  IFS= read -rsn1 key || break
+  [ "$key" = r ] || break
+done

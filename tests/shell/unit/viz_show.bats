@@ -1,0 +1,114 @@
+#!/usr/bin/env bats
+
+setup() {
+  REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../../.." && pwd -P)"
+  SCRIPT="$REPO_ROOT/dot_local/bin/executable_viz-show"
+  TMP_CASE_DIR="$(mktemp -d)"
+  MOCK_BIN="$TMP_CASE_DIR/bin"
+  mkdir -p "$MOCK_BIN"
+  export XDG_CACHE_HOME="$TMP_CASE_DIR/cache"
+  export MOCK_CALLS="$TMP_CASE_DIR/calls"
+  # shellcheck source=tests/shell/helpers/assert.sh
+  source "$REPO_ROOT/tests/shell/helpers/assert.sh"
+  write_mmdc_mock
+}
+
+teardown() {
+  rm -rf "$TMP_CASE_DIR"
+}
+
+# Records its arguments and copies the mermaid input to the -o path, so tests
+# can check which block was extracted.
+write_mmdc_mock() {
+  cat >"$MOCK_BIN/mmdc" <<'EOF'
+#!/usr/bin/env bash
+in="" out=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -i) in="$2"; shift ;;
+    -o) out="$2"; shift ;;
+  esac
+  shift
+done
+echo "mmdc $in" >>"$MOCK_CALLS"
+cp "$in" "$out"
+EOF
+  chmod +x "$MOCK_BIN/mmdc"
+}
+
+write_markdown() {
+  cat >"$TMP_CASE_DIR/page.md" <<'EOF'
+# Page
+
+```mermaid
+flowchart TD
+  A["first"] --> B
+```
+
+text
+
+```mermaid
+flowchart TD
+  C["second"] --> D
+```
+EOF
+}
+
+@test "tmux_wrap matches the passthrough format" {
+  run bash -c "source <(sed -n '/^tmux_wrap()/,/^}/p' '$SCRIPT'); printf 'a\033Pq#0\033\\\\' | tmux_wrap | od -An -tx1 | tr -d ' \\n'"
+  assert_status 0 "$status"
+  # ESC P tmux; a ESC ESC P q # 0 ESC ESC \ ESC \
+  [ "$output" = "1b50746d75783b611b1b507123301b1b5c1b5c" ]
+}
+
+@test "--png returns a raster file unchanged" {
+  touch "$TMP_CASE_DIR/pic.PNG"
+  run bash "$SCRIPT" --png "$TMP_CASE_DIR/pic.PNG"
+  assert_status 0 "$status"
+  [ "$output" = "$TMP_CASE_DIR/pic.PNG" ]
+}
+
+@test "--png renders the requested mermaid block of a markdown file" {
+  write_markdown
+  run env PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --png --block 2 "$TMP_CASE_DIR/page.md"
+  assert_status 0 "$status"
+  assert_contains "$(cat "$output")" 'C["second"]'
+  assert_not_contains "$(cat "$output")" 'first'
+}
+
+@test "a cached mermaid render is reused" {
+  write_markdown
+  PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --png "$TMP_CASE_DIR/page.md" >/dev/null
+  PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --png "$TMP_CASE_DIR/page.md" >/dev/null
+  [ "$(wc -l <"$MOCK_CALLS")" -eq 1 ]
+  [ -z "$(find "$XDG_CACHE_HOME/viz-show" -name 'block.*')" ]
+}
+
+@test "missing mermaid block fails" {
+  write_markdown
+  run env PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --png --block 3 "$TMP_CASE_DIR/page.md"
+  assert_status 1 "$status"
+  assert_contains "$output" "no mermaid block #3"
+}
+
+@test "unsupported extension fails" {
+  touch "$TMP_CASE_DIR/notes.txt"
+  run bash "$SCRIPT" --png "$TMP_CASE_DIR/notes.txt"
+  assert_status 1 "$status"
+  assert_contains "$output" "unsupported file type: .txt"
+}
+
+@test "--here refuses a non-terminal stdout before rendering" {
+  write_markdown
+  run env PATH="$MOCK_BIN:$PATH" bash "$SCRIPT" --here "$TMP_CASE_DIR/page.md"
+  assert_status 1 "$status"
+  assert_contains "$output" "--here needs a terminal"
+  [ ! -e "$MOCK_CALLS" ]
+}
+
+@test "--block must be a positive number" {
+  write_markdown
+  run bash "$SCRIPT" --png --block 0 "$TMP_CASE_DIR/page.md"
+  assert_status 1 "$status"
+  assert_contains "$output" "positive number"
+}
