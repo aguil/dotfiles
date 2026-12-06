@@ -127,6 +127,14 @@ mermaid_to_png() {
   mmdc --quiet -i "$in" -o "$out" -b "$bg" -s 2 >/dev/null
 }
 
+# A converter failed: drop any partial output so it is not cached, then stop.
+# to_raster runs inside $(...), where errexit is off, so failures must exit
+# explicitly or the caller gets a path to a file that does not exist.
+render_failed() {
+  rm -f "$2"
+  die "could not render $1"
+}
+
 # Print a PNG (or other raster) path for FILE, converting into the cache.
 to_raster() {
   local src="$1" ext key out tmp
@@ -139,12 +147,12 @@ to_raster() {
     svg)
       key="$(cache_key "$src" svg)"
       out="$cache_dir/$key.png"
-      [ -s "$out" ] || svg_to_png "$src" "$out"
+      [ -s "$out" ] || svg_to_png "$src" "$out" || render_failed "$src" "$out"
       ;;
     mmd | mermaid)
       key="$(cache_key "$src" mmd)"
       out="$cache_dir/$key.png"
-      [ -s "$out" ] || mermaid_to_png "$src" "$out"
+      [ -s "$out" ] || mermaid_to_png "$src" "$out" || render_failed "$src" "$out"
       ;;
     md | markdown)
       tmp="$(mktemp "$cache_dir/block.XXXXXX")"
@@ -159,7 +167,7 @@ to_raster() {
         mv "$tmp" "$tmp.mmd"
         mermaid_to_png "$tmp.mmd" "$out" || {
           rm -f "$tmp.mmd"
-          exit 1
+          render_failed "$src" "$out"
         }
         rm -f "$tmp.mmd"
       else

@@ -31,6 +31,8 @@ while [ $# -gt 0 ]; do
   shift
 done
 echo "mmdc $in" >>"$MOCK_CALLS"
+# MOCK_MMDC_FAIL: exit 1 without output, like a Mermaid syntax error.
+[ -z "${MOCK_MMDC_FAIL:-}" ] || exit 1
 cp "$in" "$out"
 EOF
   chmod +x "$MOCK_BIN/mmdc"
@@ -131,4 +133,20 @@ EOF
   assert_status 1 "$status"
   assert_contains "$output" "drawing here needs a terminal"
   [ ! -e "$MOCK_CALLS" ]
+}
+
+@test "a failed Mermaid render exits non-zero and caches nothing" {
+  printf 'flowchart TD\n  A -->\n' >"$TMP_CASE_DIR/bad.mmd"
+  run env PATH="$MOCK_BIN:$PATH" MOCK_MMDC_FAIL=1 bash "$SCRIPT" --png "$TMP_CASE_DIR/bad.mmd"
+  assert_status 1 "$status"
+  assert_contains "$output" "could not render"
+  [ -z "$(find "$XDG_CACHE_HOME/viz-show" -name '*.png')" ]
+}
+
+@test "a failed render of a markdown block exits non-zero" {
+  write_markdown
+  run env PATH="$MOCK_BIN:$PATH" MOCK_MMDC_FAIL=1 bash "$SCRIPT" --png "$TMP_CASE_DIR/page.md"
+  assert_status 1 "$status"
+  assert_contains "$output" "could not render"
+  [ -z "$(find "$XDG_CACHE_HOME/viz-show" -type f)" ]
 }
