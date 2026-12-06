@@ -112,3 +112,15 @@ EOF
   assert_status 1 "$status"
   assert_contains "$output" "positive number"
 }
+
+@test "inside tmux it draws in a split that does not take focus" {
+  printf '#!/usr/bin/env bash\necho "$*" >>"$MOCK_CALLS"\necho %%9\n' >"$MOCK_BIN/tmux"
+  printf '#!/bin/sh\n' >"$MOCK_BIN/img2sixel"
+  chmod +x "$MOCK_BIN/tmux" "$MOCK_BIN/img2sixel"
+  touch "$TMP_CASE_DIR/pic.png"
+  run env PATH="$MOCK_BIN:$PATH" TMUX=/tmp/s,1,0 TERM_GRAPHICS=sixel bash "$SCRIPT" "$TMP_CASE_DIR/pic.png"
+  assert_status 0 "$status"
+  assert_contains "$output" "tmux pane %9"
+  assert_contains "$(cat "$MOCK_CALLS")" "split-window -d "
+  assert_contains "$(cat "$MOCK_CALLS")" "TERM_GRAPHICS=sixel"
+}
