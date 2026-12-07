@@ -186,6 +186,8 @@
 {{- else -}}
 {{- $codebergIdentityFile = promptStringOnce . "sshPersonalCodebergIdentityFile" "Path to personal Codeberg SSH private key" "~/.ssh/id_ed25519_codeberg" | trim | trimAll `"` | trimAll `'` -}}
 {{- end -}}
+{{- $claudeOutputStyle := env "CHEZMOI_CLAUDE_OUTPUT_STYLE" -}}
+{{- if eq $claudeOutputStyle "" -}}{{- $claudeOutputStyle = dig "claude" "outputStyle" "neon-terse-visual" . -}}{{- end -}}
 {{- $wkHostName := env "CHEZMOI_SSH_WK_HOST_NAME" -}}
 {{- if eq $wkHostName "" -}}{{- $wkHostName = $existingWkHostName -}}{{- end -}}
 {{- $wkUser := env "CHEZMOI_SSH_WK_USER" -}}
@@ -216,6 +218,12 @@
 [data.ssh.wk]
   hostName = {{ $wkHostName | toToml }}
   user = {{ $wkUser | toToml }}
+
+# Claude Code output style written to ~/.claude/settings.json. Not prompted:
+# env var, then existing value, then neon-terse-visual. Set "neon-terse" for
+# the style without the visuals section.
+[data.claude]
+  outputStyle = {{ $claudeOutputStyle | toToml }}
 
 # Monitor serials for komorebi.json (Windows). Kept out of the public repo. Not
 # prompted: env var, then existing value, then detected (monitor-serial.ps1).
