@@ -29,3 +29,6 @@ See companion policy modules in `~/.agents/rules/`:
 - `cross-repo-workflow.md`
 - `live-interaction-safety.md`
 - `skill-routing.md`
+- `visuals.md`: when and how to draw a visual in a reply. Claude Code gets it
+  through the `neon-terse-visual` output style; agents without an output style
+  read it directly.
