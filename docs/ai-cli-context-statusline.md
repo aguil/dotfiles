@@ -41,25 +41,39 @@ Cursor CLI cannot mirror this today: interactive `cursor-agent` only fires shell
 hooks, and IDE `stop` only supports `followup_message` (auto-submits a prompt),
 not a passive user alert. Cursor relies on the statusline + BEL.
 
+### Claude Code SessionStart hook
+
+`~/.claude/hooks/session-start-graphics.sh` runs on `SessionStart` and prints a
+few lines that Claude Code adds to the session context: the display surface
+(from `CLAUDE_CODE_ENTRYPOINT`) and the image protocol `term-graphics` reports.
+In a terminal with image support it points the agent at `viz-show <file>` for
+SVG and Mermaid that read better rendered, and tells it never to write image
+escapes into tool output. Inside tmux, `viz-show` opens a split, so the agent
+can run it. Outside tmux, `viz-show` draws in place and fails from a tool call,
+so the agent asks the user to run it or uses `viz-show --open`. Without image
+support it suggests `viz-show --open`. It prints nothing if `term-graphics` is
+missing or fails, so it never blocks a session.
+
 ## Source → applied
 
-| Source                                                  | Target                                                                     |
-| ------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `dot_local/bin/executable_ai-statusline`                | `~/.local/bin/ai-statusline`                                               |
-| `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                                |
-| `dot_claude/modify_settings.json`                       | merges `outputStyle`, `statusLine` + `Stop` into `~/.claude/settings.json` |
-| `dot_claude/output-styles/neon-terse.md`                | `~/.claude/output-styles/neon-terse.md`                                    |
-| `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                                |
-| `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`                       |
+| Source                                                  | Target                                                                                     |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `dot_local/bin/executable_ai-statusline`                | `~/.local/bin/ai-statusline`                                                               |
+| `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                                                |
+| `dot_claude/modify_settings.json`                       | merges `outputStyle`, `statusLine`, `SessionStart` + `Stop` into `~/.claude/settings.json` |
+| `dot_claude/output-styles/neon-terse.md`                | `~/.claude/output-styles/neon-terse.md`                                                    |
+| `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                                                |
+| `dot_claude/hooks/executable_session-start-graphics.sh` | `~/.claude/hooks/session-start-graphics.sh`                                                |
+| `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`                                       |
 
 Neither config is fully managed. `cli-config.json` keeps model/auth/state local
 and the run-after only sets the `statusLine` object. `settings.json` is a
 chezmoi `modify_` script: it receives the current file on stdin and rewrites
-only `outputStyle`, `statusLine`, and this repo's `Stop` hook, so `theme`,
-`permissions`, MCP servers, and any other hooks you add locally are preserved.
-`outputStyle` is set to `neon-terse` on every apply, replacing any style picked
-locally with `/output-style`. Because it is a managed target,
-`chezmoi diff ~/.claude/settings.json` still previews changes.
+only `outputStyle`, `statusLine`, and this repo's `SessionStart` and `Stop`
+hooks, so `theme`, `permissions`, MCP servers, and any other hooks you add
+locally are preserved. `outputStyle` is set to `neon-terse` on every apply,
+replacing any style picked locally with `/output-style`. Because it is a managed
+target, `chezmoi diff ~/.claude/settings.json` still previews changes.
 
 The `Stop` entry is matched by command, so repeated applies rewrite it in place
 instead of stacking duplicates. If `jq` is missing, or the file is not valid
@@ -82,7 +96,8 @@ chezmoi apply ~/.local/bin/ai-statusline \
   ~/.local/bin/lib/ai-context-thresholds.sh \
   ~/.claude/settings.json \
   ~/.claude/output-styles/neon-terse.md \
-  ~/.claude/hooks/context-threshold-stop.sh
+  ~/.claude/hooks/context-threshold-stop.sh \
+  ~/.claude/hooks/session-start-graphics.sh
 # run_after_25 merges Cursor statusLine on full apply; or run it once:
 bash ~/.local/share/chezmoi/.chezmoiscripts/run_after_25-cursor-statusline.sh
 ```

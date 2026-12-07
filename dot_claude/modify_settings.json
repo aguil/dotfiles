@@ -1,7 +1,7 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-Merge this repo's outputStyle, statusLine, Stop hook, and tool hooks into
-~/.claude/settings.json.
+Merge this repo's outputStyle, statusLine, SessionStart and Stop hooks, and
+tool hooks into ~/.claude/settings.json.
 
 chezmoi passes the current target content as .chezmoi.stdin and uses the
 output as the new content. Only the entries below are owned here; theme,
@@ -31,6 +31,7 @@ Output is re-serialized, so object keys come out sorted.
 {{- /* [event, matcher ("" for none), command]. Entries are matched by command,
        so re-applying rewrites in place rather than stacking a duplicate. */ -}}
 {{- $owned := list
+      (list "SessionStart" "" (printf "%s/.claude/hooks/session-start-graphics.sh" $home))
       (list "Stop" "" (printf "%s/.claude/hooks/context-threshold-stop.sh" $home))
       (list "PostToolUse" "Bash" (printf "%s/.local/bin/visual-pr-hook claude" $home))
       (list "PreToolUse" "Bash" (printf "%s/.local/bin/self-review-gate claude" $home)) -}}
