@@ -50,3 +50,18 @@ komorebi.json
 # WSL-only wl-paste shim for Windows clipboard images in agent Ctrl+V.
 .local/bin/wl-paste
 {{- end }}
+
+{{- if ne .chezmoi.os "darwin" }}
+# macOS-only Cursor user settings.
+Library/
+{{- end }}
+
+{{- if ne .chezmoi.os "windows" }}
+# Windows-only Cursor user settings.
+AppData/Roaming/Cursor/
+{{- end }}
+
+{{- if or (ne .chezmoi.os "linux") (ne (env "WSL_DISTRO_NAME") "") }}
+# Native Linux-only Cursor user settings (WSL uses the Windows host Cursor).
+.config/Cursor/
+{{- end }}

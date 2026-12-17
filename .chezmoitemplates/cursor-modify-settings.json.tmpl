@@ -1,0 +1,19 @@
+{{- /*
+Merge shared Cursor user settings into settings.json.
+
+chezmoi passes the current target content as .chezmoi.stdin and uses the
+output as the new content. Only the keys set below are owned here; theme,
+extensions, machine-specific SDK paths, and UI-written settings stay intact.
+
+Uses fromJsonc so comments and trailing commas (valid in Cursor/VS Code
+settings.json) parse cleanly. Output is re-serialized as standard JSON with
+sorted keys.
+*/ -}}
+{{- $raw := .chezmoi.stdin | trim -}}
+{{- if not $raw -}}{{- $raw = "{}" -}}{{- end -}}
+{{- $settings := fromJsonc $raw -}}
+{{- if not (kindIs "map" $settings) -}}
+{{- .chezmoi.stdin -}}
+{{- else -}}
+{{- $_ := set $settings "terminal.integrated.fontFamily" "MesloLGM Nerd Font" -}}
+{{- toPrettyJson $settings }}{{- end -}}
