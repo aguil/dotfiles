@@ -351,12 +351,16 @@ The shell `gh` wrapper (`02-gh-wrapper.sh`) applies `gh-routes.d`, then routes
 automatically when your current directory is either:
 
 - under `~/dev/repos/github.com/<user>/`, or
-- inside your chezmoi source path (`chezmoi source-path`), whose `origin` is on
-  GitHub (SSH host aliases such as `github-aguil` are resolved with `ssh -G`).
+- inside your chezmoi source directory, whose `origin` is on GitHub (SSH host
+  aliases such as `github-aguil` are resolved with `ssh -G`). `chezmoi apply`
+  writes this path into the wrapper, so run it again if you move the source.
 
 Both routes use the personal account's config, `CHEZMOI_GH_PERSONAL_CONFIG_DIR`
 (default `~/.config/gh-personal`), on every profile, so they still reach the
 personal account on a work machine.
+
+The wrapper needs no other shell function, so it routes the same way in agent
+shells that inherit `gh` alone.
 
 ### Codeberg (`fj`)
 
