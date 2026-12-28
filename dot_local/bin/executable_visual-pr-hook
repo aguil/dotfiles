@@ -34,7 +34,9 @@ command_text="$(jq -r '
 
 # This runs after every shell command, and parsing a long one is slow, so leave
 # when the words are not there. Continuations and quotes can split them.
-fast_path_text="${command_text//$'\\\n'/}"
+# Bash before 4.4 needs the pattern in a variable to match it.
+continuation=$'\\\n'
+fast_path_text="${command_text//"$continuation"/}"
 fast_path_text="${fast_path_text//[\"\'\\]/}"
 if ! [[ "$fast_path_text" =~ pr[[:space:]]+(create|new) ]]; then
   exit 0
@@ -79,11 +81,13 @@ runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+
 runs_process="(^|[[:space:]/])(${shell}|source|[.])([[:space:]]+-[^[:space:]]+)*[[:space:]]+<[[:space:]]*\$"
 # The end of a group, loop or condition, whose heredoc may be what a pipe carries.
 group_end='^[[:space:]]*([}]|done|fi|esac)?[[:space:]]*$'
+# A ( ) group ends in an empty segment, and so do &&, comments and blank lines.
 previous_segment="none"
 quoted_pr_before=""
 if [[ "$command_text" =~ $heredoc_variable ]]; then
   quoted_pr_before=1
 fi
+# may_hide_pr <segment> <1 when a pipe feeds it>
 may_hide_pr() {
   if [[ "$1" =~ (^|[[:space:]])${pr_command} ]]; then
     [[ ! "$1" =~ $no_new_pr ]]
@@ -95,7 +99,7 @@ may_hide_pr() {
   if [ -n "$quoted_pr_before" ] && [[ "$1" =~ $runs_variable || "$1" =~ $runs_stdin ]]; then
     return 0
   fi
-  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
+  if [ -n "$2" ] && [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
     return 0
   fi
   previous_segment="$1"
@@ -130,17 +134,14 @@ if any_line_opens_pr "$plain_start" && [[ ! "$command_text" =~ $no_new_pr ]]; th
 elif [ "${#command_text}" -gt 32768 ] || [[ "$command_text" == *$'\001'* ]]; then
   matched="$line_opens_pr"
 else
-  # shellcheck disable=SC2034
-  SPLIT_HEREDOC_SUBSTITUTIONS=1
-  # Bash before 4.4 calls an empty array unset, and the parser loops over one.
-  set +u
   split_commands "$command_text"
-  set -u
   if [ -n "$PARSE_INCOMPLETE" ] || [[ "$command_text" =~ $runs_heredoc_string ]]; then
     matched="$line_opens_pr"
   fi
-  for segment in "${SEGMENTS[@]}"; do
-    if opens_pr "$segment" || { [ -n "$line_opens_pr" ] && may_hide_pr "$segment"; }; then
+  for index in "${!SEGMENTS[@]}"; do
+    segment="${SEGMENTS[index]}"
+    if opens_pr "$segment" ||
+      { [ -n "$line_opens_pr" ] && may_hide_pr "$segment" "${SEGMENT_IS_PIPED[index]}"; }; then
       matched=1
       break
     fi

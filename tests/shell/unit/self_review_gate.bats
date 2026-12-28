@@ -276,6 +276,26 @@ reason() {
   [[ "$output" == *"failed"* ]]
 }
 
+@test "a gate that stops early with status 0 asks the operator" {
+  # Bash before 4.4 ends the script this way on an empty array under set -u.
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  use_gate_copy
+  printf 'split_commands() { exit 0; }\n' >>"$LIB"
+  gate 'gh pr ready 7'
+  [ "$status" -eq 0 ]
+  [ "$(decision)" = "ask" ]
+  [[ "$(reason)" == *"failed"* ]]
+}
+
+@test "a PR command after && on a heredoc's opening line is gated" {
+  # Only bash before 4.4 let these through.
+  gate "$(printf "cat > body.md <<'EOF' && gh pr ready 7\ntext\nEOF")"
+  [ "$(decision)" = "deny" ]
+
+  gate "$(printf "cat > body.md <<'EOF' && gh pr create --title x\ntext\nEOF")"
+  [ "$(decision)" = "deny" ]
+}
+
 @test "a push before gh pr ready asks the operator" {
   add_run r1 7 "$HEAD_SHA" 0 passed
   local command
@@ -416,6 +436,116 @@ reason() {
 
   gate "$(printf 'cat <<-EOF\n\tgh pr create\n\tEOF\ngh pr ready 7')"
   [ "$(decision)" = "deny" ]
+}
+
+@test "a quoted heredoc delimiter can hold any character" {
+  local open
+  for open in '<<"END OF FILE"' "<<'END OF FILE'" '<<-"END OF FILE"' '<< END\ OF\ FILE' '<<END" OF "FILE'; do
+    gate "$(printf 'cat > a.md %s\ntext\nEND OF FILE\ngh pr ready 7' "$open")"
+    [ "$(decision)" = "deny" ]
+
+    gate "$(printf 'cat > a.md %s\ngh pr ready 7\nEND OF FILE\necho done' "$open")"
+    [ -z "$output" ]
+  done
+
+  gate "$(printf 'cat <<"A;B" | tail -1\ntext\nA;B\ngh pr ready 7')"
+  [ "$(decision)" = "deny" ]
+}
+
+@test "each heredoc opened on a line is read by its own rules" {
+  local command
+  for command in \
+    $'cat <<A - 3<<\'B\'\n$(gh pr ready 7)\nA\ntext\nB' \
+    $'cat <<\'B\' 3<<A\ntext\nB\n$(gh pr ready 7)\nA' \
+    $'cat <<A 3<<A\ntext\nA\nit\'s\nA\ngh pr ready 7' \
+    $'x=$(cat <<A 3<<A\ntext\nA\n) it\'s\nA\n)\ngh pr ready 7'; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  gate $'cat <<\'A\' 3<<\'B\'\n$(gh pr ready 7)\nA\ngh pr ready 7\nB'
+  [ -z "$output" ]
+}
+
+@test "a shift in arithmetic is not a heredoc" {
+  local command
+  for command in \
+    '(( x = 1 << 2 ))' \
+    '((x=1<<2))' \
+    '(( x = (1 << 2) + 1 ))' \
+    'for ((i = 1; i < 1 << 4; i++)); do echo "$i"; done' \
+    'x=$((1 << 2))'; do
+    gate "$(printf '%s\ngh pr ready 7' "$command")"
+    [ "$(decision)" = "deny" ]
+  done
+
+  # Two subshells, so this << does open a heredoc.
+  gate "$(printf '((cat <<EOF); true)\ngh pr ready 7\nEOF')"
+  [ -z "$output" ]
+}
+
+@test "a backslash escapes a quote in an ANSI-C string" {
+  local command
+  for command in \
+    "$(printf "echo \$'it\\\\'s'\ngh pr ready 7")" \
+    "$(printf "x=\$(echo \$'it\\\\'s')\ngh pr ready 7")" \
+    "\$'gh' pr ready 7"; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  gate "bash -c \$'cd /tmp\\ngh pr ready 7'"
+  [ "$(decision)" = "ask" ]
+  [[ "$(reason)" == *"shell string"* ]]
+
+  # Nothing expands in one, and the parser must not end it early.
+  gate "$(printf "echo \$'don\\\\'t run \$(gh pr ready 7)\ngh pr ready 7'")"
+  [ -z "$output" ]
+}
+
+@test "substitutions in a heredoc with an unquoted delimiter are gated" {
+  local command
+  for command in \
+    $'cat <<EOF\n$(gh pr ready 7)\nEOF' \
+    $'cat > a.md <<EOF\nit\'s `gh pr ready 7`\nEOF' \
+    $'cat <<-EOF | tail -1\n\tsay "$(gh pr create --title x)\n\tEOF'; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  for command in \
+    $'cat <<\'EOF\'\n$(gh pr ready 7)\nEOF' \
+    $'cat <<EOF\n\\$(gh pr ready 7) \\`gh pr ready 7\\`\ngh pr ready 7\nEOF'; do
+    gate "$command"
+    [ -z "$output" ]
+  done
+}
+
+@test "text in a heredoc doesn't count as setting GH_REPO" {
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  gate $'cat > a.md <<EOF\nset GH_REPO first\nEOF\ngh pr ready 7'
+  [ -z "$output" ]
+}
+
+@test "a PR command asks the operator when the parser loses track" {
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  local command
+  for command in \
+    $'cat <<EOF\ntext\ngh pr ready 7' \
+    $'echo "open\ngh pr ready 7' \
+    $'a[1<<2]=x\ngh pr create --title x' \
+    $'a[1<<2]=x\ngh pr -R owner/repo ready 7' \
+    $'a[1<<2]=x\ngh pr -Rowner/repo ready 7' \
+    $'a[1<<2]=x\ngh pr --repo owner/repo ready 7' \
+    $'a[1<<2]=x\ngh -R owner/repo pr --repo="owner/repo" ready 7'; do
+    gate "$command"
+    [ "$(decision)" = "ask" ]
+    [[ "$(reason)" == *"lost track"* ]]
+  done
+
+  # No PR command, though the words are there.
+  gate $'cat <<EOF\ngh pr view 7; echo ready'
+  [ -z "$output" ]
 }
 
 @test "a heredoc fed to a shell is parsed as a script" {
@@ -576,6 +706,27 @@ CMD
     gate "$command"
     [ "$(decision)" = "ask" ]
     [[ "$(reason)" == *"shell string"* ]]
+  done
+}
+
+@test "a repo flag after pr doesn't hide a PR command in a shell string" {
+  local command
+  for command in \
+    "bash -c 'gh pr -R owner/my_repo ready 7'" \
+    "sh -c 'gh pr -Rowner/repo ready 7'" \
+    $'bash -c $\'true\\ngh pr -R owner/my_repo ready 7\'' \
+    "eval 'gh pr --repo=owner/repo create --title x'"; do
+    gate "$command"
+    [ "$(decision)" = "ask" ]
+    [[ "$(reason)" == *"shell string"* ]]
+  done
+
+  for command in \
+    "bash -c 'gh pr -R owner/repo view 7'" \
+    "bash -c 'gh pr -R owner/repo list --label ready'" \
+    "bash -c 'gh pr --repo owner/repo view 7; echo ready'"; do
+    gate "$command"
+    [ -z "$output" ]
   done
 }
 

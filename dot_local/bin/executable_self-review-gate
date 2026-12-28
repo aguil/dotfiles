@@ -33,7 +33,9 @@ start_dir="$(printf '%s' "$input" | jq -r '.cwd? // empty' 2>/dev/null)" || star
 # This runs on every shell command, so leave quickly when nothing can match. The
 # words are matched separately because continuations and quotes can split them,
 # and those are removed first because they can also sit inside a word.
-fast_path_text="${command_text//$'\\\n'/}"
+# Bash before 4.4 needs the pattern in a variable to match it.
+continuation=$'\\\n'
+fast_path_text="${command_text//"$continuation"/}"
 fast_path_text="${fast_path_text//[\"\'\\]/}"
 if ! grep -q 'gh' <<<"$fast_path_text" ||
   ! grep -Eq '(^|[^[:alnum:]_-])pr([^[:alnum:]_-]|$)' <<<"$fast_path_text" ||
@@ -60,11 +62,12 @@ respond() {
 }
 
 # A crash here would let the command through unchecked, so it goes to the
-# operator. This is an EXIT trap because some bash errors never reach ERR.
+# operator. This is an EXIT trap because some bash errors never reach ERR, and it
+# checks a marker because bash before 4.4 reports status 0 for some of them.
+finished=""
 ask_on_failure() {
-  local status=$?
   trap - EXIT
-  if [ "$status" -ne 0 ]; then
+  if [ -z "$finished" ]; then
     decision="ask"
     reasons="The self-review gate failed while checking this command, so it can't confirm a review."
     respond
@@ -218,8 +221,15 @@ skip_repo_flags() {
   done
 }
 
+# These two are for the whole command, without its quotes and continuations. gh
+# accepts the repo flag between pr and the subcommand.
+pr_subcommand='pr([[:space:]]+(-R|--repo)[=[:space:]]*[^[:space:]]+)*[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
+pr_command="(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?${pr_subcommand}"
+
 # Whitespace in quoted text arrives here as underscores.
 shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(ready|create|new)([^[:alnum:]]|$)'
+# The underscores hide where a repo name ends, so the whole command settles it.
+shell_string_repo_flag='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(-R|--repo)'
 
 check_segment() {
   local words=() index=0 count repo="" subcommand word draft="" skip="" selectors=() selector
@@ -257,7 +267,8 @@ check_segment() {
       *) continue ;;
     esac
     while [ "$index" -lt "$count" ]; do
-      if [[ "${words[index]}" =~ $shell_string_pr_command ]]; then
+      if [[ "${words[index]}" =~ $shell_string_pr_command ]] ||
+        [[ "${words[index]}" =~ $shell_string_repo_flag && "$fast_path_text" =~ $pr_subcommand ]]; then
         record ask "This shell string may run a PR command, which the self-review gate can't check."
         return 0
       fi
@@ -364,13 +375,15 @@ else
         directory="${outer_directories[-1]}"
         unset 'outer_directories[-1]'
         ;;
+      "$HEREDOC_TEXT"*) ;;
       *) check_segment "$segment" ;;
     esac
   done
+  # Text the parser lost track of could hide a PR command it never saw.
+  if [ -n "$PARSE_INCOMPLETE" ] && [[ "$fast_path_text" =~ $pr_command ]]; then
+    record ask "The self-review gate lost track of a quote, heredoc, or substitution in this command, so it can't check every PR command in it."
+  fi
 fi
 
-if [ -z "$decision" ]; then
-  exit 0
-fi
-
-respond
+[ -z "$decision" ] || respond
+finished=1

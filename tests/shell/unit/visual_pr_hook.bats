@@ -188,6 +188,12 @@ expect() {
     $'cat > t.bats <<\\EOF\necho $(gh pr create --draft)\nEOF'
 }
 
+@test "a PR command in a heredoc is text when the delimiter has a space" {
+  expect silent \
+    $'cat > t.md <<"END OF FILE"\ngh pr create --draft\nEND OF FILE' \
+    $'cat > t.md <<\'END OF FILE\'\ngh pr create --draft\nEND OF FILE\necho done'
+}
+
 @test "a PR command in a heredoc written to a file is text (unquoted delimiter)" {
   expect silent \
     $'cat > t.bats <<EOF\ngh pr create --draft\nEOF' \
@@ -282,6 +288,27 @@ expect() {
     $'python3 -c "open(\'t\', \'w\').write(\'\'\'\ngh pr create --draft\n\'\'\')"' \
     $'diff <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n) notes.md' \
     $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
+@test "text stays text after a command that ends in a shell name" {
+  expect silent \
+    $'cd x && eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'ls\n\ncommand -v bash\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'ls\n# setup\nwhich fish || true\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
+@test "only a real pipe to a shell makes heredoc text a script" {
+  expect prompt \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} \\\n| bash' \
+    $'cat <<\'EOF\' |\ngh pr create --draft\nEOF\nbash' \
+    $'cat <<\'EOF\' | # run it\ngh pr create --draft\nEOF\n\nbash' \
+    $'(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)|bash' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} |& bash' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} | (bash)'
+  expect silent \
+    $'cd x && command -v bash\ncat > t.md <<\'EOF\'\n| Case (new) | ok |\ngh pr create --draft\nEOF' \
+    $'(ls) || which bash\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'(ls) || (which bash)\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
 @test "PR commands after syntax the parser can't follow still prompt" {
