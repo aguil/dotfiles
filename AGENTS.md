@@ -22,6 +22,28 @@ if a **`.jj/`** directory exists in this tree, it is a **Jujutsu (jj)**
 co-located repo: use **`jj`** for commits, bookmarks, and history; avoid raw
 **`git`** commands that rewrite state unless you know the repo is Git-only.
 
+### isolated work
+
+do not make a git worktree in a jj repo, whether with `git worktree add` or with
+a tool that makes one for you, such as `EnterWorktree` in Claude Code wherever
+this repo's worktree hook is not active. jj does not know about git worktrees,
+so jj commands run in one act on the original checkout and move the operator's
+working copy.
+
+- in any worktree, run `jj workspace root` before any other jj command. if it
+  names a different checkout, stop.
+- to isolate work, run `jj workspace add ../<name>` from the repo root. use a
+  **sibling** directory: a workspace has no `.git`, so `git` run in one nested
+  inside the repo acts on the original checkout. for the same reason `git` does
+  not work in a sibling one, and `gh` needs `-R <owner/repo>`.
+- when finished, clean up in this order:
+  1. save the work. run `jj st` in the workspace, which records its files in a
+     commit. then look for files jj does not record: `jj st` lists some under
+     "Untracked paths", but says nothing about ignored files, files outside the
+     sparse patterns, or anything inside a nested repo or workspace.
+  2. `jj workspace forget <name>`.
+  3. remove the directory.
+
 ## live systems (tmux, shell, terminal)
 
 do not disrupt operator sessions while editing dotfiles. full policy:

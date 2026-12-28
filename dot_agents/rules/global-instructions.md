@@ -22,6 +22,32 @@ Use this file as the canonical, vendor-agnostic global instruction source.
 - Open PRs as drafts. Mark one ready only after `self-review-checks` covers its
   current head; a rebase needs a new review.
 
+## Isolated work in jj repositories
+
+- Do not make a git worktree in a jj repository (one with a `.jj/`), whether
+  with `git worktree add` or with a tool that makes one for you, such as Claude
+  Code's `EnterWorktree` wherever the hook that replaces it is not active. jj
+  commands run in a git worktree act on the original checkout.
+- In any worktree, run `jj workspace root` before any other jj command. If it
+  names a different checkout, stop.
+- Isolate with `jj workspace add ../<name>`, run from the repository root. Use a
+  sibling directory: a workspace has no `.git`, so `git` in a nested one acts on
+  the original checkout. In a sibling one `git` does not work, and `gh` needs
+  `-R <owner/repo>`.
+- Clean up in this order. First save the work: run `jj st` in the workspace,
+  which records its files in a commit, and look for files jj does not record.
+  `jj st` lists some under "Untracked paths", but not ignored files, files
+  outside the sparse patterns, or anything in a nested repository or workspace.
+  Then `jj workspace forget <name>`, then remove the directory.
+- Subagents that work in isolation can leave their directories behind. List them
+  with `jj workspace list`, or `git worktree list` in a repository without jj.
+  Clean up a jj workspace as above. In a git worktree, check that
+  `git status --untracked-files=all` shows nothing and that
+  `git for-each-ref --contains HEAD refs/heads refs/remotes` names a branch,
+  then run `git worktree remove <path>`.
+
+## Companion modules
+
 See companion policy modules in `~/.agents/rules/`:
 
 - `commit-messages.md`
