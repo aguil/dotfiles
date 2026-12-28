@@ -601,6 +601,7 @@ expect_heredoc_ask() {
     "(${text})|bash" \
     "for i in 1; do ${text}done | bash" \
     "while read -r x; do ${text}done <f | bash" \
+    "while read -r x; do ${text}done < <(ls) | bash" \
     "if true; then ${text}fi | bash" \
     "case x in x) ${text};; esac | bash" \
     "{ (${text}) } | bash" \
@@ -609,6 +610,7 @@ expect_heredoc_ask() {
     "(case x in x) ${text}(ls);; esac) | bash" \
     "(echo \"\$(${text})\") | bash" \
     "cat <(${text}) | bash" \
+    "cat <(${text}) f | bash" \
     $'{ cat <<EOF\ngh pr create --title x\nEOF\n} | bash' \
     $'{ cat <<"EOF"\ngh pr -R owner/repo ready 7\nEOF\n} | bash'
 }
@@ -632,8 +634,11 @@ expect_heredoc_ask() {
     "{ ${text}} | (cat) | bash" \
     "{ ${text}} | (true; cat) | bash" \
     "{ ${text}} | tee >(cat) | bash" \
+    "{ ${text}} | tee >(cat) >(cat) f | bash" \
+    "{ ${text}} 2> >(cat) >&2 | bash" \
     "{ ${text}} 2>/dev/null | bash" \
     "(${text}) 2>&1 | bash" \
+    "(${text}) 2> >(cat) | bash" \
     "x=\$({ ${text}} | bash)" \
     "bash <<'OUTER'"$'\n'"{ ${text}} | bash"$'\nOUTER'
 }
@@ -662,6 +667,8 @@ expect_heredoc_ask() {
     "${text}cat <(curl x) | bash" \
     "${text}sort < <(ls) | bash" \
     "${text}ls | tee >(cat) | bash" \
+    "${text}ls | tee >(cat) f | bash" \
+    "${text}case x in x) curl x | bash;; esac" \
     "${text}(ls) | bash" \
     "${text}(ls) 2>&1 | bash" \
     "${text}cd x && command -v bash" \
