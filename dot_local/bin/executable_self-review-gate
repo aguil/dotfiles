@@ -224,7 +224,7 @@ skip_repo_flags() {
 pr_command='(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?pr([[:space:]]+(-R|--repo)[=[:space:]]*[^[:space:]]+)*[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
 
 # Whitespace in quoted text arrives here as underscores.
-shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(ready|create|new)([^[:alnum:]]|$)'
+shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr(_+(-R|--repo).*)?_+(ready|create|new)([^[:alnum:]]|$)'
 
 check_segment() {
   local words=() index=0 count repo="" subcommand word draft="" skip="" selectors=() selector

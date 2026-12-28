@@ -709,6 +709,21 @@ CMD
   done
 }
 
+@test "a repo flag after pr doesn't hide a PR command in a shell string" {
+  local command
+  for command in \
+    "bash -c 'gh pr -R owner/my_repo ready 7'" \
+    "sh -c 'gh pr -Rowner/repo ready 7'" \
+    "eval 'gh pr --repo=owner/repo create --title x'"; do
+    gate "$command"
+    [ "$(decision)" = "ask" ]
+    [[ "$(reason)" == *"shell string"* ]]
+  done
+
+  gate "bash -c 'gh pr -R owner/repo view 7'"
+  [ -z "$output" ]
+}
+
 @test "shell strings without a PR command pass" {
   local command
   for command in \
