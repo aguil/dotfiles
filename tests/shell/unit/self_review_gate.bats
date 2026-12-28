@@ -632,3 +632,41 @@ CMD
   [ "$status" -eq 0 ]
   [ -z "$output" ]
 }
+
+# use_gate_copy puts the gate and its library where a test can break the library.
+use_gate_copy() {
+  mkdir -p "$TEST_HOME/copy/lib"
+  cp "$GATE" "$TEST_HOME/copy/self-review-gate"
+  cp "$REPO_ROOT/dot_local/bin/lib/shell-command-parser.sh" "$TEST_HOME/copy/lib/"
+  GATE="$TEST_HOME/copy/self-review-gate"
+  LIB="$TEST_HOME/copy/lib/shell-command-parser.sh"
+}
+
+@test "a parser library that doesn't load asks the operator" {
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  use_gate_copy
+  gate 'gh pr ready 7'
+  [ -z "$output" ]
+
+  local intact broken command
+  intact="$(cat "$LIB")"
+  for broken in missing empty syntax-error truncated fails; do
+    case "$broken" in
+      missing) rm "$LIB" ;;
+      empty) : >"$LIB" ;;
+      syntax-error) printf '%s\nif then\n' "$intact" >"$LIB" ;;
+      truncated) printf '%s\n' "${intact%SHELL_COMMAND_PARSER_LOADED=1*}" >"$LIB" ;;
+      fails) printf '%s\nreturn 1\n' "$intact" >"$LIB" ;;
+    esac
+    for command in 'gh pr ready 7' 'gh pr create --draft' "bash -c 'gh pr ready 7'"; do
+      # An inherited marker must not stand in for the library's own.
+      SHELL_COMMAND_PARSER_LOADED=1 gate "$command"
+      [ "$status" -eq 0 ]
+      [ "$(decision)" = "ask" ]
+      [[ "$(reason)" == *"command parser"* ]]
+    done
+  done
+
+  gate 'ls'
+  [ -z "$output" ]
+}
