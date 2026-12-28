@@ -289,6 +289,22 @@ expect() {
   done
 }
 
+@test "a PR command before any quote or heredoc is not parsed" {
+  mkdir -p "$TEST_HOME/copy/lib"
+  cp "$HOOK" "$TEST_HOME/copy/visual-pr-hook"
+  HOOK="$TEST_HOME/copy/visual-pr-hook"
+  # A parser that ends the hook shows which commands reach it.
+  printf 'split_commands() { exit 0; }\nSHELL_COMMAND_PARSER_LOADED=1\n' \
+    >"$TEST_HOME/copy/lib/shell-command-parser.sh"
+
+  expect prompt \
+    'gh pr create --draft --body "a long body"' \
+    $'cd x\ngh pr create --draft --body-file - <<\'EOF\'\nbody\nEOF'
+  expect silent \
+    'echo "x" && gh pr create --draft' \
+    'gh pr create --draft --body "the --web flag"'
+}
+
 @test "stays silent when the parser library doesn't load" {
   local lib="$TEST_HOME/copy/lib/shell-command-parser.sh" intact broken
   mkdir -p "$TEST_HOME/copy/lib"

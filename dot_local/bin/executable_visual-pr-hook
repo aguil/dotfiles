@@ -83,18 +83,31 @@ may_hide_pr() {
   return 1
 }
 
+any_line_opens_pr() {
+  local line
+  while IFS= read -r line; do
+    if opens_pr "$line"; then
+      return 0
+    fi
+  done <<<"$1"
+  return 1
+}
+
 line_opens_pr=""
-while IFS= read -r line; do
-  if opens_pr "$line"; then
-    line_opens_pr=1
-    break
-  fi
-done <<<"$command_text"
+if any_line_opens_pr "$command_text"; then
+  line_opens_pr=1
+fi
+
+# Text before the first quote, comment, heredoc, escape, or substitution is all
+# code, so a PR command there needs no parsing, however long its body is.
+plain_start="${command_text%%[\'\"#<\\\`\$]*}"
 
 matched=""
 # The parser uses 0x01 as a marker, and its time grows with the square of the
 # length.
-if [ "${#command_text}" -gt 65536 ] || [[ "$command_text" == *$'\001'* ]]; then
+if any_line_opens_pr "$plain_start" && [[ ! "$command_text" =~ $no_new_pr ]]; then
+  matched=1
+elif [ "${#command_text}" -gt 32768 ] || [[ "$command_text" == *$'\001'* ]]; then
   matched="$line_opens_pr"
 else
   # shellcheck disable=SC2034
