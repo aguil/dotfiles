@@ -219,8 +219,9 @@ skip_repo_flags() {
   done
 }
 
-# In the whole command, without its quotes and continuations.
-pr_command='(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?pr[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
+# In the whole command, without its quotes and continuations. gh accepts the repo
+# flag between pr and the subcommand.
+pr_command='(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?pr([[:space:]]+(-R|--repo)[=[:space:]]*[^[:space:]]+)*[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
 
 # Whitespace in quoted text arrives here as underscores.
 shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(ready|create|new)([^[:alnum:]]|$)'

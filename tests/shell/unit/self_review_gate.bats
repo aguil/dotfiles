@@ -533,7 +533,11 @@ reason() {
   for command in \
     $'cat <<EOF\ntext\ngh pr ready 7' \
     $'echo "open\ngh pr ready 7' \
-    $'a[1<<2]=x\ngh pr create --title x'; do
+    $'a[1<<2]=x\ngh pr create --title x' \
+    $'a[1<<2]=x\ngh pr -R owner/repo ready 7' \
+    $'a[1<<2]=x\ngh pr -Rowner/repo ready 7' \
+    $'a[1<<2]=x\ngh pr --repo owner/repo ready 7' \
+    $'a[1<<2]=x\ngh -R owner/repo pr --repo="owner/repo" ready 7'; do
     gate "$command"
     [ "$(decision)" = "ask" ]
     [[ "$(reason)" == *"lost track"* ]]
