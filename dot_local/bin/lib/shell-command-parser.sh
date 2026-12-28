@@ -26,6 +26,8 @@ is_shell_command() {
 # and heredoc bodies and comments are dropped, so text that only mentions a PR
 # command does not count.
 SEGMENTS=()
+# For each segment, 1 when a pipe feeds it. visual-pr-hook reads this.
+SEGMENT_IS_PIPED=()
 # A heredoc script runs in a child shell, so its cd ends with it.
 SCRIPT_START=$'\001start'
 SCRIPT_END=$'\001end'
@@ -172,9 +174,14 @@ find_arithmetic_end() {
   return 1
 }
 
+add_segment() {
+  SEGMENTS+=("$1")
+  SEGMENT_IS_PIPED+=("${2:-}")
+}
+
 split_commands() {
   local text="$1" i=0 c quote="${2:-}" segment="" rest length end
-  local heredoc_is_script="" arithmetic_end=0
+  local heredoc_is_script="" arithmetic_end=0 piped=""
   # The heredocs opened on this line, one per line: "quoted" or "plain", a space,
   # and the delimiter.
   local heredocs="" heredoc
@@ -255,7 +262,16 @@ split_commands() {
         if [ "$c$rest" = "((" ] && find_arithmetic_end "$text" "$i"; then
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
-        SEGMENTS+=("$segment")
+        add_segment "$segment" "$piped"
+        # A command can follow its pipe on a later line. || is not a pipe.
+        if [ "$c" = "|" ]; then
+          piped=1
+          [ "$rest" != "|" ] && [ "${text:i-2:2}" != "||" ] || piped=""
+        elif [[ "$segment" == *[![:space:]]* ]]; then
+          piped=""
+        elif [ "$c" != $'\n' ] && [ "${text:i-2:2}" != "|&" ]; then
+          piped=""
+        fi
         # The shell can be the heredoc's owner or a later command in the pipe.
         if [ -n "$heredocs" ] && is_shell_command "$segment"; then
           heredoc_is_script=1
@@ -266,9 +282,9 @@ split_commands() {
           skip_heredoc "$text" "$i" "${heredoc#* }"
           end="$AFTER_HEREDOC"
           if [ -n "$heredoc_is_script" ]; then
-            SEGMENTS+=("$SCRIPT_START")
+            add_segment "$SCRIPT_START"
             split_commands "${text:i:end-i}"
-            SEGMENTS+=("$SCRIPT_END")
+            add_segment "$SCRIPT_END"
           fi
           if [ "${heredoc%% *}" = plain ]; then
             rest="${text:i:end-i}"
@@ -276,7 +292,7 @@ split_commands() {
             if [[ "$rest" == *"\$("* || "$rest" == *"\`"* ]]; then
               split_commands "$rest" "$HEREDOC_TEXT"
             else
-              SEGMENTS+=("$HEREDOC_TEXT${rest//[[:space:]]/_}")
+              add_segment "$HEREDOC_TEXT${rest//[[:space:]]/_}"
             fi
           fi
           i="$end"
@@ -292,7 +308,7 @@ split_commands() {
   elif [ -n "$quote" ]; then
     PARSE_INCOMPLETE=1
   fi
-  SEGMENTS+=("$segment")
+  add_segment "$segment" "$piped"
 }
 
 # Last on purpose: callers check it, so a truncated file does not count as

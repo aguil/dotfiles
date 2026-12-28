@@ -79,14 +79,13 @@ runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+
 runs_process="(^|[[:space:]/])(${shell}|source|[.])([[:space:]]+-[^[:space:]]+)*[[:space:]]+<[[:space:]]*\$"
 # The end of a group, loop or condition, whose heredoc may be what a pipe carries.
 group_end='^[[:space:]]*([}]|done|fi|esac)?[[:space:]]*$'
-# In the unparsed command: that pipe. The parser also leaves empty segments after
-# &&, comments, and blank lines, which look like the end of a ( ) group.
-piped_group='([)}]|(^|[;[:space:]])(done|fi|esac))[[:space:]]*[|]([^|]|$)'
+# A ( ) group ends in an empty segment, and so do &&, comments and blank lines.
 previous_segment="none"
 quoted_pr_before=""
 if [[ "$command_text" =~ $heredoc_variable ]]; then
   quoted_pr_before=1
 fi
+# may_hide_pr <segment> <1 when a pipe feeds it>
 may_hide_pr() {
   if [[ "$1" =~ (^|[[:space:]])${pr_command} ]]; then
     [[ ! "$1" =~ $no_new_pr ]]
@@ -98,7 +97,7 @@ may_hide_pr() {
   if [ -n "$quoted_pr_before" ] && [[ "$1" =~ $runs_variable || "$1" =~ $runs_stdin ]]; then
     return 0
   fi
-  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin && "$command_text" =~ $piped_group ]]; then
+  if [ -n "$2" ] && [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
     return 0
   fi
   previous_segment="$1"
@@ -137,8 +136,10 @@ else
   if [ -n "$PARSE_INCOMPLETE" ] || [[ "$command_text" =~ $runs_heredoc_string ]]; then
     matched="$line_opens_pr"
   fi
-  for segment in "${SEGMENTS[@]}"; do
-    if opens_pr "$segment" || { [ -n "$line_opens_pr" ] && may_hide_pr "$segment"; }; then
+  for index in "${!SEGMENTS[@]}"; do
+    segment="${SEGMENTS[index]}"
+    if opens_pr "$segment" ||
+      { [ -n "$line_opens_pr" ] && may_hide_pr "$segment" "${SEGMENT_IS_PIPED[index]}"; }; then
       matched=1
       break
     fi

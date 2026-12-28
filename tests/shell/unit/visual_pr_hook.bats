@@ -297,6 +297,18 @@ expect() {
     $'ls\n# setup\nwhich fish || true\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
+@test "only a real pipe to a shell makes heredoc text a script" {
+  expect prompt \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} \\\n| bash' \
+    $'cat <<\'EOF\' |\ngh pr create --draft\nEOF\nbash' \
+    $'cat <<\'EOF\' | # run it\ngh pr create --draft\nEOF\n\nbash' \
+    $'(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)|bash' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} |& bash'
+  expect silent \
+    $'cd x && command -v bash\ncat > t.md <<\'EOF\'\n| Case (new) | ok |\ngh pr create --draft\nEOF' \
+    $'(ls) || which bash\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
 @test "PR commands after syntax the parser can't follow still prompt" {
   expect prompt \
     $'(( x = 1 << 2 ))\ngh pr create --draft' \
