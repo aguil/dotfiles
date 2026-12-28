@@ -168,8 +168,12 @@ expect() {
   for command in "$@"; do
     run_hook "$command"
     [ "$status" -eq 0 ]
-    got=silent
-    [ -z "$output" ] || got=prompt
+    # Bats adds stderr to the output, so an error message is not a prompt.
+    case "$output" in
+      '') got=silent ;;
+      *'visual-pr skill'*) got=prompt ;;
+      *) got="$output" ;;
+    esac
     if [ "$got" != "$want" ]; then
       printf 'expected %s, got %s for:\n%s\n' "$want" "$got" "$command"
       return 1
@@ -226,7 +230,9 @@ expect() {
       "$cli pr create --draft --body-file - <<'EOF'"$'\nbody\nEOF' \
       "bash <<'EOF'"$'\n'"$cli pr create --draft"$'\nEOF' \
       "cat <<'EOF' | sh"$'\n'"$cli pr create --draft"$'\nEOF' \
-      "cat > body.md <<'EOF'"$'\ntext\nEOF\n'"$cli pr create --draft --body-file body.md"
+      "cat > body.md <<'EOF'"$'\ntext\nEOF\n'"$cli pr create --draft --body-file body.md" \
+      "cat > body.md <<'EOF' && $cli pr create --draft --body-file body.md"$'\ntext\nEOF' \
+      "cat > body.md <<'EOF' || exit 1"$'\ntext\nEOF\n'"$cli pr create --draft --body-file body.md"
   done
 }
 

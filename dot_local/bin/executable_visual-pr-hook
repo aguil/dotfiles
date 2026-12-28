@@ -130,7 +130,10 @@ elif [ "${#command_text}" -gt 32768 ] || [[ "$command_text" == *$'\001'* ]]; the
 else
   # shellcheck disable=SC2034
   SPLIT_HEREDOC_SUBSTITUTIONS=1
+  # Bash before 4.4 calls an empty array unset, and the parser loops over one.
+  set +u
   split_commands "$command_text"
+  set -u
   if [ -n "$PARSE_INCOMPLETE" ] || [[ "$command_text" =~ $runs_heredoc_string ]]; then
     matched="$line_opens_pr"
   fi
