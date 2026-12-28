@@ -25,7 +25,9 @@ Output is re-serialized, so object keys come out sorted.
 {{- else -}}
 {{- $settings := fromJson $raw -}}
 {{- $home := .chezmoi.homeDir -}}
-{{- $_ := set $settings "outputStyle" "neon-terse" -}}
+{{- /* [data.claude] outputStyle in chezmoi.toml picks the style; set it to
+       "neon-terse" to switch back to the style without visuals. */ -}}
+{{- $_ := set $settings "outputStyle" (dig "claude" "outputStyle" "neon-terse-visual" .) -}}
 {{- $_ := set $settings "statusLine" (dict "type" "command" "command" (printf "%s/.local/bin/ai-statusline" $home) "padding" 2) -}}
 {{- $hooks := get $settings "hooks" | default dict -}}
 {{- /* [event, matcher ("" for none), command]. Entries are matched by command,

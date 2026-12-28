@@ -62,6 +62,7 @@ missing or fails, so it never blocks a session.
 | `dot_local/bin/lib/ai-context-thresholds.sh`            | `~/.local/bin/lib/ai-context-thresholds.sh`                                                |
 | `dot_claude/modify_settings.json`                       | merges `outputStyle`, `statusLine`, `SessionStart` + `Stop` into `~/.claude/settings.json` |
 | `dot_claude/output-styles/neon-terse.md`                | `~/.claude/output-styles/neon-terse.md`                                                    |
+| `dot_claude/output-styles/neon-terse-visual.md`         | `~/.claude/output-styles/neon-terse-visual.md`                                             |
 | `dot_claude/hooks/executable_context-threshold-stop.sh` | `~/.claude/hooks/context-threshold-stop.sh`                                                |
 | `dot_claude/hooks/executable_session-start-graphics.sh` | `~/.claude/hooks/session-start-graphics.sh`                                                |
 | `.chezmoiscripts/run_after_25-cursor-statusline.sh`     | merges `statusLine` into `~/.cursor/cli-config.json`                                       |
@@ -71,9 +72,14 @@ and the run-after only sets the `statusLine` object. `settings.json` is a
 chezmoi `modify_` script: it receives the current file on stdin and rewrites
 only `outputStyle`, `statusLine`, and this repo's `SessionStart` and `Stop`
 hooks, so `theme`, `permissions`, MCP servers, and any other hooks you add
-locally are preserved. `outputStyle` is set to `neon-terse` on every apply,
-replacing any style picked locally with `/output-style`. Because it is a managed
-target, `chezmoi diff ~/.claude/settings.json` still previews changes.
+locally are preserved. `outputStyle` is set on every apply, replacing any style
+picked locally with `/output-style`. It comes from `[data.claude] outputStyle`
+in `chezmoi.toml` and defaults to `neon-terse-visual`, which is `neon-terse`
+plus a Visuals section that follows `~/.agents/rules/visuals.md`. To switch
+back, set `outputStyle = "neon-terse"` there (or export
+`CHEZMOI_CLAUDE_OUTPUT_STYLE=neon-terse` before `chezmoi init`) and apply
+`~/.claude/settings.json`. `chezmoi init` keeps the value. Because it is a
+managed target, `chezmoi diff ~/.claude/settings.json` still previews changes.
 
 The `Stop` entry is matched by command, so repeated applies rewrite it in place
 instead of stacking duplicates. If `jq` is missing, or the file is not valid
@@ -96,6 +102,7 @@ chezmoi apply ~/.local/bin/ai-statusline \
   ~/.local/bin/lib/ai-context-thresholds.sh \
   ~/.claude/settings.json \
   ~/.claude/output-styles/neon-terse.md \
+  ~/.claude/output-styles/neon-terse-visual.md \
   ~/.claude/hooks/context-threshold-stop.sh \
   ~/.claude/hooks/session-start-graphics.sh
 # run_after_25 merges Cursor statusLine on full apply; or run it once:
