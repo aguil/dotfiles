@@ -33,7 +33,9 @@ start_dir="$(printf '%s' "$input" | jq -r '.cwd? // empty' 2>/dev/null)" || star
 # This runs on every shell command, so leave quickly when nothing can match. The
 # words are matched separately because continuations and quotes can split them,
 # and those are removed first because they can also sit inside a word.
-fast_path_text="${command_text//$'\\\n'/}"
+# Bash before 4.4 needs the pattern in a variable to match it.
+continuation=$'\\\n'
+fast_path_text="${command_text//"$continuation"/}"
 fast_path_text="${fast_path_text//[\"\'\\]/}"
 if ! grep -q 'gh' <<<"$fast_path_text" ||
   ! grep -Eq '(^|[^[:alnum:]_-])pr([^[:alnum:]_-]|$)' <<<"$fast_path_text" ||
