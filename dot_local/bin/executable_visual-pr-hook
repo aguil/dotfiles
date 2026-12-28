@@ -8,6 +8,8 @@
 # anything unexpected exits 0 with no output.
 
 set -euo pipefail
+export LC_ALL=C
+trap 'exit 0' EXIT
 
 format="${1:-}"
 skill_dir="${HOME}/.agents/skills/visual-pr"
@@ -30,26 +32,122 @@ command_text="$(jq -r '
   | if type == "string" then . else "" end
 ' 2>/dev/null)" || exit 0
 
-# Anchored to the start of a shell command so a PR command quoted in an echo, a
-# search, or a commit message does not match.
-prefix='(^|[;&|(])[[:space:]]*(command[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
-global_flags='([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*'
-pattern="${prefix}(gh|fj)${global_flags}[[:space:]]+pr[[:space:]]+(create|new)([[:space:]]|$)"
-
-matched=""
-while IFS= read -r line; do
-  if printf '%s\n' "$line" | grep -Eq -- "$pattern"; then
-    matched="$line"
-    break
-  fi
-done <<<"$command_text"
-
-if [ -z "$matched" ]; then
+# This runs after every shell command, and parsing a long one is slow, so leave
+# when the words are not there. Continuations and quotes can split them.
+fast_path_text="${command_text//$'\\\n'/}"
+fast_path_text="${fast_path_text//[\"\'\\]/}"
+if ! [[ "$fast_path_text" =~ pr[[:space:]]+(create|new) ]]; then
   exit 0
 fi
 
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+unset SHELL_COMMAND_PARSER_LOADED
+# shellcheck source=/dev/null
+if ! . "$bin_dir/lib/shell-command-parser.sh" 2>/dev/null ||
+  [ "${SHELL_COMMAND_PARSER_LOADED:-}" != 1 ]; then
+  exit 0
+fi
+
+pr_command='(gh|fj)([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+(create|new)([[:space:]]|$)'
+command_start='(^|[;&|(])[[:space:]]*(command[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
 # These forms do not leave a new PR behind.
-if printf '%s\n' "$matched" | grep -Eq -- '[[:space:]](--help|-h|--dry-run|--web|-w)([[:space:]]|$)'; then
+no_new_pr='[[:space:]](--help|-h|--dry-run|--web|-w)([[:space:]]|$)'
+
+opens_pr() {
+  [[ "$1" =~ ${command_start}${pr_command} ]] && [[ ! "$1" =~ $no_new_pr ]]
+}
+
+# The parser reads some PR commands as text or as arguments: in a string or
+# heredoc that something runs, or after a wrapper such as timeout. A line that
+# starts with a PR command counts there. Whitespace in quoted text arrives here
+# as underscores.
+# Programs whose -c takes a shell command. Not python or the like, whose code
+# often only writes text.
+shell='((ba|z|da|k|fi)?sh|[$][{]?SHELL[}]?|su|script|mise|flock)'
+quoted_pr='(gh|fj)_.*pr_+(create|new)'
+runs_string="(^|[[:space:]/])(eval|trap|ssh|${shell}[[:space:]](.*[[:space:]])?(-[a-z]*c|<))[[:space:]]"
+runs_quoted_pr="${runs_string}.*${quoted_pr}"
+runs_variable="${runs_string}[[:space:]]*[^[:space:]]*[\$]"
+# In the unparsed command: a heredoc that becomes the string, or a variable.
+heredoc_string='[$][(][[:space:]]*cat[[:space:]]*<<'
+runs_heredoc_string="(eval|-[a-z]*c)[[:space:]]+\"?${heredoc_string}"
+heredoc_variable="[A-Za-z0-9_]=\"?${heredoc_string}"
+runs_heredoc='(^|[[:space:]/])(ssh[[:space:]].* < |(source|[.])[[:space:]]+/dev/stdin)'
+# Has no script argument, so it runs what is piped to it.
+runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+-[^[:space:]]+)*[[:space:]]*\$"
+# Runs what a <( ) prints.
+runs_process="(^|[[:space:]/])(${shell}|source|[.])([[:space:]]+-[^[:space:]]+)*[[:space:]]+<[[:space:]]*\$"
+# The end of a group, loop or condition, whose heredoc may be what a pipe carries.
+group_end='^[[:space:]]*([}]|done|fi|esac)?[[:space:]]*$'
+previous_segment="none"
+quoted_pr_before=""
+if [[ "$command_text" =~ $heredoc_variable ]]; then
+  quoted_pr_before=1
+fi
+may_hide_pr() {
+  if [[ "$1" =~ (^|[[:space:]])${pr_command} ]]; then
+    [[ ! "$1" =~ $no_new_pr ]]
+    return
+  fi
+  if [[ "$1" =~ $runs_quoted_pr || "$1" =~ $runs_heredoc || "$1" =~ $runs_process ]]; then
+    return 0
+  fi
+  if [ -n "$quoted_pr_before" ] && [[ "$1" =~ $runs_variable || "$1" =~ $runs_stdin ]]; then
+    return 0
+  fi
+  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
+    return 0
+  fi
+  previous_segment="$1"
+  [[ ! "$1" =~ $quoted_pr ]] || quoted_pr_before=1
+  return 1
+}
+
+any_line_opens_pr() {
+  local line
+  while IFS= read -r line; do
+    if opens_pr "$line"; then
+      return 0
+    fi
+  done <<<"$1"
+  return 1
+}
+
+line_opens_pr=""
+if any_line_opens_pr "$command_text"; then
+  line_opens_pr=1
+fi
+
+# Text before the first quote, comment, heredoc, escape, or substitution is all
+# code, so a PR command there needs no parsing, however long its body is.
+plain_start="${command_text%%[\'\"#<\\\`\$]*}"
+
+matched=""
+# The parser uses 0x01 as a marker, and its time grows with the square of the
+# length.
+if any_line_opens_pr "$plain_start" && [[ ! "$command_text" =~ $no_new_pr ]]; then
+  matched=1
+elif [ "${#command_text}" -gt 32768 ] || [[ "$command_text" == *$'\001'* ]]; then
+  matched="$line_opens_pr"
+else
+  # shellcheck disable=SC2034
+  SPLIT_HEREDOC_SUBSTITUTIONS=1
+  # Bash before 4.4 calls an empty array unset, and the parser loops over one.
+  set +u
+  split_commands "$command_text"
+  set -u
+  if [ -n "$PARSE_INCOMPLETE" ] || [[ "$command_text" =~ $runs_heredoc_string ]]; then
+    matched="$line_opens_pr"
+  fi
+  for segment in "${SEGMENTS[@]}"; do
+    if opens_pr "$segment" || { [ -n "$line_opens_pr" ] && may_hide_pr "$segment"; }; then
+      matched=1
+      break
+    fi
+  done
+fi
+
+if [ -z "$matched" ]; then
   exit 0
 fi
 

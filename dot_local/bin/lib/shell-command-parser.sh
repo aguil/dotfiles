@@ -1,0 +1,208 @@
+# shellcheck shell=bash
+# shellcheck disable=SC2034 # callers read these variables
+# Splits a shell command line into the simple commands it runs, for agent hooks
+# that look for a command and must not react to text that only mentions it.
+#
+# self-review-gate can block a command and visual-pr-hook only reminds, so a
+# change here must keep the gate's decisions the same.
+#
+# Callers set LC_ALL=C first: indexing is by byte, and slow in a UTF-8 locale.
+
+# True when a simple command runs a shell, so its heredoc is a script, not text.
+is_shell_command() {
+  local words=() word
+  read -r -a words <<<"$1" || true
+  for word in "${words[@]}"; do
+    case "$word" in
+      bash | sh | zsh | dash | */bash | */sh | */zsh | */dash) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+# Split a command line into simple commands. Quoted text stays inside one word,
+# and heredoc bodies and comments are dropped, so text that only mentions a PR
+# command does not count.
+SEGMENTS=()
+# A heredoc script runs in a child shell, so its cd ends with it.
+SCRIPT_START=$'\001start'
+SCRIPT_END=$'\001end'
+AFTER_HEREDOC=0
+AFTER_SUBSTITUTION=0
+# Set when a quote, heredoc, or substitution never closed. The parser may then
+# have read commands as text.
+PARSE_INCOMPLETE=""
+# The shell also runs $( ) and backticks in a heredoc with an unquoted delimiter.
+# Set this after loading to split those too. self-review-gate does not.
+SPLIT_HEREDOC_SUBSTITUTIONS=""
+# Stands in for a quote while splitting such a heredoc, where ' and " are text.
+HEREDOC_TEXT=$'\001'
+
+# Sets AFTER_HEREDOC to the index just past the line that ends a heredoc.
+skip_heredoc() {
+  local text="$1" length=${#1} i="$2" delimiter="$3" rest line
+  while [ "$i" -lt "$length" ]; do
+    rest="${text:i}"
+    line="${rest%%$'\n'*}"
+    i=$((i + ${#line} + 1))
+    if [ "${line#"${line%%[!$'\t']*}"}" = "$delimiter" ]; then
+      AFTER_HEREDOC="$i"
+      return 0
+    fi
+  done
+  PARSE_INCOMPLETE=1
+  AFTER_HEREDOC="$i"
+}
+
+# Sets AFTER_SUBSTITUTION to the index of the ) closing a $( that opened before
+# index $2. Quotes and heredocs inside it can hold unbalanced text.
+find_substitution_end() {
+  local text="$1" length=${#1} i="$2" depth=1 quote="" delimiter="" c rest
+  while [ "$i" -lt "$length" ]; do
+    c="${text:i:1}"
+    i=$((i + 1))
+    if [ -n "$quote" ]; then
+      if [ "$c" = "$quote" ]; then
+        quote=""
+      elif [ "$c" = "\\" ] && [ "$quote" = '"' ]; then
+        i=$((i + 1))
+      fi
+      continue
+    fi
+    case "$c" in
+      "'" | '"') quote="$c" ;;
+      "\\") i=$((i + 1)) ;;
+      '(') depth=$((depth + 1)) ;;
+      ')')
+        depth=$((depth - 1))
+        if [ "$depth" -eq 0 ]; then
+          AFTER_SUBSTITUTION=$((i - 1))
+          return 0
+        fi
+        ;;
+      '<')
+        rest="${text:i}"
+        if [ "${rest:0:2}" = "<<" ]; then
+          i=$((i + 2))
+        elif [[ "$rest" =~ $heredoc_start ]]; then
+          delimiter="${BASH_REMATCH[1]}"
+          i=$((i + 1))
+        fi
+        ;;
+      $'\n')
+        if [ -n "$delimiter" ]; then
+          skip_heredoc "$text" "$i" "$delimiter"
+          i="$AFTER_HEREDOC"
+          delimiter=""
+        fi
+        ;;
+    esac
+  done
+  PARSE_INCOMPLETE=1
+  AFTER_SUBSTITUTION="$length"
+}
+
+heredoc_start='^<-?[[:space:]]*\\?['"'"'"]?([^[:space:]'"'"'";&|<>()]+)'
+split_commands() {
+  local text="$1" i=0 c quote="${2:-}" segment="" delimiter="" rest length end
+  local heredoc_is_script="" heredoc_is_quoted=""
+  length=${#text}
+  while [ "$i" -lt "$length" ]; do
+    c="${text:i:1}"
+    i=$((i + 1))
+    if [ "$c" = '$' ] && [ "${text:i:1}" = "(" ] && [ "$quote" != "'" ]; then
+      find_substitution_end "$text" "$((i + 1))"
+      end="$AFTER_SUBSTITUTION"
+      split_commands "${text:i+1:end-i-1}"
+      segment+="_"
+      i=$((end + 1))
+      continue
+    fi
+    if [ "$c" = '`' ] && [ "$quote" != "'" ]; then
+      rest="${text:i}"
+      rest="${rest%%\`*}"
+      split_commands "$rest"
+      segment+="_"
+      i=$((i + ${#rest} + 1))
+      continue
+    fi
+    if [ -n "$quote" ]; then
+      if [ "$c" = "$quote" ]; then
+        quote=""
+      elif [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
+        [ "${text:i:1}" = $'\n' ] || segment+="${text:i:1}"
+        i=$((i + 1))
+      else
+        case "$c" in
+          [[:space:]]) segment+="_" ;;
+          *) segment+="$c" ;;
+        esac
+      fi
+      continue
+    fi
+    case "$c" in
+      "'" | '"') quote="$c" ;;
+      "\\")
+        [ "${text:i:1}" = $'\n' ] || segment+="${text:i:1}"
+        i=$((i + 1))
+        ;;
+      '#')
+        if [ -z "$segment" ] || [[ "$segment" =~ [[:space:]]$ ]]; then
+          while [ "$i" -lt "$length" ] && [ "${text:i:1}" != $'\n' ]; do
+            i=$((i + 1))
+          done
+        else
+          segment+="$c"
+        fi
+        ;;
+      '<')
+        rest="${text:i}"
+        if [ "${rest:0:2}" = "<<" ]; then
+          i=$((i + 2))
+        elif [[ "$rest" =~ $heredoc_start ]]; then
+          delimiter="${BASH_REMATCH[1]}"
+          heredoc_is_quoted=""
+          [[ "${BASH_REMATCH[0]}" != *[\'\"\\]* ]] || heredoc_is_quoted=1
+          i=$((i + 1))
+        fi
+        segment+=" < "
+        ;;
+      '&' | $'\n' | ';' | '|' | '(' | ')')
+        if [ "$c" = "&" ] && [[ "$segment" =~ [\<\>]$ || "${text:i:1}" = ">" ]]; then
+          segment+="$c"
+          continue
+        fi
+        SEGMENTS+=("$segment")
+        # The shell can be the heredoc's owner or a later command in the pipe.
+        if [ -n "$delimiter" ] && is_shell_command "$segment"; then
+          heredoc_is_script=1
+        fi
+        if [ "$c" = $'\n' ] && [ -n "$delimiter" ]; then
+          skip_heredoc "$text" "$i" "$delimiter"
+          end="$AFTER_HEREDOC"
+          if [ -n "$heredoc_is_script" ]; then
+            SEGMENTS+=("$SCRIPT_START")
+            split_commands "${text:i:end-i}"
+            SEGMENTS+=("$SCRIPT_END")
+          fi
+          if [ -n "$SPLIT_HEREDOC_SUBSTITUTIONS" ] && [ -z "$heredoc_is_quoted" ]; then
+            split_commands "${text:i:end-i}" "$HEREDOC_TEXT"
+          fi
+          i="$end"
+          delimiter=""
+          heredoc_is_script=""
+        fi
+        segment=""
+        ;;
+      *) segment+="$c" ;;
+    esac
+  done
+  SEGMENTS+=("$segment")
+  if [ -n "$quote" ] && [ "$quote" != "$HEREDOC_TEXT" ]; then
+    PARSE_INCOMPLETE=1
+  fi
+}
+
+# Last on purpose: callers check it, so a truncated file does not count as
+# loaded.
+SHELL_COMMAND_PARSER_LOADED=1

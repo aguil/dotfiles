@@ -160,3 +160,190 @@ JSON
   [ "$status" -eq 0 ]
   [ ! -e "$HOME/.cursor" ]
 }
+
+# expect prompt|silent <command>...
+expect() {
+  local want="$1" command got
+  shift
+  for command in "$@"; do
+    run_hook "$command"
+    [ "$status" -eq 0 ]
+    # Bats adds stderr to the output, so an error message is not a prompt.
+    case "$output" in
+      '') got=silent ;;
+      *'visual-pr skill'*) got=prompt ;;
+      *) got="$output" ;;
+    esac
+    if [ "$got" != "$want" ]; then
+      printf 'expected %s, got %s for:\n%s\n' "$want" "$got" "$command"
+      return 1
+    fi
+  done
+}
+
+@test "a PR command in a heredoc written to a file is text (quoted delimiter)" {
+  expect silent \
+    $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'cat > t.bats <<"EOF"\nfj pr create title\nEOF\necho done' \
+    $'cat > t.bats <<\\EOF\necho $(gh pr create --draft)\nEOF'
+}
+
+@test "a PR command in a heredoc written to a file is text (unquoted delimiter)" {
+  expect silent \
+    $'cat > t.bats <<EOF\ngh pr create --draft\nEOF' \
+    $'cat <<-EOF > t.bats\n\tfj pr create title\n\tEOF' \
+    $'cat > t.bats <<EOF\ndon\'t; it is $(date)\ngh pr create\nescaped \\$(gh pr create --draft)\nEOF'
+}
+
+@test "a PR command in a multi-line single-quoted string is text" {
+  expect silent \
+    $'git commit -m \'docs: x\n\ngh pr create --draft\n\'' \
+    $'echo \'first\nfj pr create title\''
+}
+
+@test "a PR command in a multi-line double-quoted string is text" {
+  expect silent \
+    $'git commit -m "docs: x\n\ngh pr create --draft\n"' \
+    $'gh pr edit 12 --body "first\nfj pr create title"'
+}
+
+@test "a PR command in a comment is text" {
+  expect silent 'ls # ; gh pr create' 'ls # && fj pr create' $'# x; gh pr create --draft\nls'
+}
+
+@test "real PR commands prompt in every form, for gh and fj" {
+  local cli
+  for cli in gh fj; do
+    expect prompt \
+      "$cli pr create --draft" \
+      "cd x && $cli pr create --draft" \
+      "cd x; $cli pr create --draft" \
+      $'cd x\n'"$cli pr create --draft" \
+      "GH_HOST=example.com $cli pr create --draft" \
+      "$cli -R owner/repo pr create --draft" \
+      "$cli --repo owner/repo pr new --draft" \
+      "url=\$($cli pr create --draft)" \
+      "echo \"\$($cli pr create --draft)\"" \
+      "$cli pr create \\"$'\n  --draft --title x' \
+      "cd x && \\"$'\n  '"$cli pr create --draft" \
+      "$cli pr create --draft --body \"\$(cat <<'EOF'"$'\nit\'s "a 5" (body\nEOF\n)"' \
+      "$cli pr create --draft --body-file - <<'EOF'"$'\nbody\nEOF' \
+      "bash <<'EOF'"$'\n'"$cli pr create --draft"$'\nEOF' \
+      "cat <<'EOF' | sh"$'\n'"$cli pr create --draft"$'\nEOF' \
+      "cat > body.md <<'EOF'"$'\ntext\nEOF\n'"$cli pr create --draft --body-file body.md" \
+      "cat > body.md <<'EOF' && $cli pr create --draft --body-file body.md"$'\ntext\nEOF' \
+      "cat > body.md <<'EOF' || exit 1"$'\ntext\nEOF\n'"$cli pr create --draft --body-file body.md"
+  done
+}
+
+@test "PR commands the parser reads as text or arguments still prompt" {
+  expect prompt \
+    "bash -c 'cd x && gh pr create --draft'" \
+    $'bash -lc "cd x\ngh pr create --draft"' \
+    "eval 'cd x; fj pr create title'" \
+    "ssh host 'cd x && gh pr create --draft'" \
+    $'ssh host <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'timeout 30 \\\n  gh pr create --draft' \
+    $'cat > pr.txt <<EOF\n"it\'s" $(gh pr create --draft)\nEOF' \
+    $'bash <<EOF\necho \'$(gh pr create --draft)\'\nEOF'
+}
+
+@test "a PR command in text that a shell runs still prompts" {
+  expect prompt \
+    "bash <<<'cd x && gh pr create --draft'" \
+    "su me -c 'cd x && gh pr create --draft'" \
+    "script -qc 'cd x; gh pr create --draft' /dev/null" \
+    'mise exec -c "cd x && gh pr create --draft"' \
+    '"$SHELL" -c "cd x && gh pr create --draft"' \
+    "flock lock -c 'cd x && gh pr create --draft'" \
+    "trap 'cd x; gh pr create --draft' EXIT" \
+    "echo 'cd x && gh pr create --draft' | bash" \
+    "echo 'cd x; fj pr create title' | tee x.sh | sh -s" \
+    "echo 'cd x && gh pr create --draft' | ssh host" \
+    $'bash -c "$(cat <<\'EOF\'\ncd x\ngh pr create --draft\nEOF\n)"' \
+    $'c=\'cd x; gh pr create --draft\'; eval "$c"' \
+    $'c=$(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)\neval "$c"' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} | bash' \
+    $'( cat <<\'EOF\'\nfj pr create title\nEOF\n) | sh -s' \
+    $'for i in 1; do\ncat <<\'EOF\'\ngh pr create --draft\nEOF\ndone | bash' \
+    $'bash <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)' \
+    $'source /dev/stdin <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'. /dev/stdin <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
+@test "text stays text when a shell runs something else" {
+  expect silent \
+    $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\nbash -c \'bats t.bats\'' \
+    $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\nbash run-tests.sh t.bats' \
+    $'git commit -m \'docs: x\n\ngh pr create --draft\' && bash run-tests.sh' \
+    $'echo \'x; gh pr create\' > notes.md; bash -c ls' \
+    $'eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\ncurl example.com | bash' \
+    $'python3 -c "open(\'t\', \'w\').write(\'\'\'\ngh pr create --draft\n\'\'\')"' \
+    $'diff <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n) notes.md' \
+    $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
+@test "PR commands after syntax the parser can't follow still prompt" {
+  expect prompt \
+    $'(( x = 1 << 2 ))\ngh pr create --draft' \
+    $'cat > t.md <<"END OF FILE"\ntext\nEND OF FILE\ngh pr create --draft' \
+    $'echo $\'it\\\'s\'\ngh pr create --draft' \
+    $'echo \001\ngh pr create --draft'
+}
+
+@test "a split gh pr and flags quoted in a title still prompt" {
+  expect prompt \
+    $'gh \\\n  pr create --draft' \
+    'gh pr create --draft --title "document the --help flag"'
+  expect silent $'gh pr create \\\n  --web'
+}
+
+@test "a command too long to parse is checked line by line" {
+  local kind
+  for kind in 'gh pr create --draft' 'gh pr view'; do
+    jq -n --arg command "$kind" \
+      '{tool_input: {command: ("echo pr create " + ("a" * 70000) + "\n" + $command)}}' \
+      >"$TEST_HOME/big.json"
+    run bash -c 'bash "$1" claude <"$2"' bash "$HOOK" "$TEST_HOME/big.json"
+    [ "$status" -eq 0 ]
+    if [ "$kind" = 'gh pr view' ]; then [ -z "$output" ]; else [ -n "$output" ]; fi
+  done
+}
+
+@test "a PR command before any quote or heredoc is not parsed" {
+  mkdir -p "$TEST_HOME/copy/lib"
+  cp "$HOOK" "$TEST_HOME/copy/visual-pr-hook"
+  HOOK="$TEST_HOME/copy/visual-pr-hook"
+  # A parser that ends the hook shows which commands reach it.
+  printf 'split_commands() { exit 0; }\nSHELL_COMMAND_PARSER_LOADED=1\n' \
+    >"$TEST_HOME/copy/lib/shell-command-parser.sh"
+
+  expect prompt \
+    'gh pr create --draft --body "a long body"' \
+    $'cd x\ngh pr create --draft --body-file - <<\'EOF\'\nbody\nEOF'
+  expect silent \
+    'echo "x" && gh pr create --draft' \
+    'gh pr create --draft --body "the --web flag"'
+}
+
+@test "stays silent when the parser library doesn't load" {
+  local lib="$TEST_HOME/copy/lib/shell-command-parser.sh" intact broken
+  mkdir -p "$TEST_HOME/copy/lib"
+  cp "$HOOK" "$TEST_HOME/copy/visual-pr-hook"
+  cp "$REPO_ROOT/dot_local/bin/lib/shell-command-parser.sh" "$lib"
+  HOOK="$TEST_HOME/copy/visual-pr-hook"
+  expect prompt 'gh pr create --draft'
+
+  intact="$(cat "$lib")"
+  for broken in missing empty syntax-error truncated fails; do
+    case "$broken" in
+      missing) rm "$lib" ;;
+      empty) : >"$lib" ;;
+      syntax-error) printf '%s\nif then\n' "$intact" >"$lib" ;;
+      truncated) printf '%s\n' "${intact%SHELL_COMMAND_PARSER_LOADED=1*}" >"$lib" ;;
+      fails) printf '%s\nreturn 1\n' "$intact" >"$lib" ;;
+    esac
+    SHELL_COMMAND_PARSER_LOADED=1 expect silent 'gh pr create --draft'
+  done
+}
