@@ -368,7 +368,8 @@ elif ! load_parser 2>/dev/null; then
 else
   split_commands "$command_text"
   outer_directories=()
-  for segment in "${SEGMENTS[@]}"; do
+  for index in "${!SEGMENTS[@]}"; do
+    segment="${SEGMENTS[index]}"
     case "$segment" in
       "$SCRIPT_START") outer_directories+=("$directory") ;;
       "$SCRIPT_END")
@@ -376,7 +377,14 @@ else
         unset 'outer_directories[-1]'
         ;;
       "$HEREDOC_TEXT"*) ;;
-      *) check_segment "$segment" ;;
+      *)
+        check_segment "$segment"
+        # The parser reads this heredoc as text, so its commands are not segments.
+        if [ "${SEGMENT_IS_PIPED[index]}" = heredoc ] && is_shell_command "$segment" &&
+          [[ "$fast_path_text" =~ $pr_command ]]; then
+          record ask "This command pipes a heredoc to a shell in a way the self-review gate can't follow, so it can't check the PR command in it."
+        fi
+        ;;
     esac
   done
   # Text the parser lost track of could hide a PR command it never saw.
