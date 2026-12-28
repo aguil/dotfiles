@@ -188,6 +188,12 @@ expect() {
     $'cat > t.bats <<\\EOF\necho $(gh pr create --draft)\nEOF'
 }
 
+@test "a PR command in a heredoc is text when the delimiter has a space" {
+  expect silent \
+    $'cat > t.md <<"END OF FILE"\ngh pr create --draft\nEND OF FILE' \
+    $'cat > t.md <<\'END OF FILE\'\ngh pr create --draft\nEND OF FILE\necho done'
+}
+
 @test "a PR command in a heredoc written to a file is text (unquoted delimiter)" {
   expect silent \
     $'cat > t.bats <<EOF\ngh pr create --draft\nEOF' \

@@ -39,6 +39,11 @@ PARSE_INCOMPLETE=""
 SPLIT_HEREDOC_SUBSTITUTIONS=""
 # Stands in for a quote while splitting such a heredoc, where ' and " are text.
 HEREDOC_TEXT=$'\001'
+# Stands in for the quote in $'...', where a backslash escapes, unlike in '...'.
+ANSI_QUOTE="\$'"
+HEREDOC_DELIMITER=""
+HEREDOC_IS_QUOTED=""
+AFTER_ARITHMETIC=0
 
 # Sets AFTER_HEREDOC to the index just past the line that ends a heredoc.
 skip_heredoc() {
@@ -64,11 +69,16 @@ find_substitution_end() {
     c="${text:i:1}"
     i=$((i + 1))
     if [ -n "$quote" ]; then
-      if [ "$c" = "$quote" ]; then
+      if [ "$c" = "${quote#\$}" ]; then
         quote=""
-      elif [ "$c" = "\\" ] && [ "$quote" = '"' ]; then
+      elif [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
         i=$((i + 1))
       fi
+      continue
+    fi
+    if [ "$c" = '$' ] && [ "${text:i:1}" = "'" ]; then
+      quote="$ANSI_QUOTE"
+      i=$((i + 1))
       continue
     fi
     case "$c" in
@@ -86,8 +96,8 @@ find_substitution_end() {
         rest="${text:i}"
         if [ "${rest:0:2}" = "<<" ]; then
           i=$((i + 2))
-        elif [[ "$rest" =~ $heredoc_start ]]; then
-          delimiter="${BASH_REMATCH[1]}"
+        elif read_heredoc_delimiter "$rest"; then
+          delimiter="$HEREDOC_DELIMITER"
           i=$((i + 1))
         fi
         ;;
@@ -104,15 +114,78 @@ find_substitution_end() {
   AFTER_SUBSTITUTION="$length"
 }
 
-heredoc_start='^<-?[[:space:]]*\\?['"'"'"]?([^[:space:]'"'"'";&|<>()]+)'
+# Reads the delimiter word from the text after the first < of a heredoc. Fails if
+# that text does not start a heredoc.
+read_heredoc_delimiter() {
+  local text="$1" length=${#1} i=1 quote="" c
+  HEREDOC_DELIMITER=""
+  HEREDOC_IS_QUOTED=""
+  [ "${text:0:1}" = "<" ] || return 1
+  [ "${text:1:1}" != "-" ] || i=2
+  while [[ "${text:i:1}" == [[:blank:]] ]]; do
+    i=$((i + 1))
+  done
+  while [ "$i" -lt "$length" ]; do
+    c="${text:i:1}"
+    i=$((i + 1))
+    if [ -n "$quote" ]; then
+      if [ "$c" = "$quote" ]; then
+        quote=""
+      else
+        HEREDOC_DELIMITER+="$c"
+      fi
+      continue
+    fi
+    case "$c" in
+      "'" | '"')
+        quote="$c"
+        HEREDOC_IS_QUOTED=1
+        ;;
+      "\\")
+        HEREDOC_DELIMITER+="${text:i:1}"
+        HEREDOC_IS_QUOTED=1
+        i=$((i + 1))
+        ;;
+      [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
+      *) HEREDOC_DELIMITER+="$c" ;;
+    esac
+  done
+  [ -n "$HEREDOC_DELIMITER" ]
+}
+
+# Sets AFTER_ARITHMETIC to the index past a (( )) whose second ( is at index $2.
+# In there, << is a shift. Fails for ( (a); b ) without the space, which bash runs
+# as nested subshells.
+find_arithmetic_end() {
+  local text="$1" length=${#1} i="$2" depth=0
+  while [ "$i" -lt "$length" ]; do
+    case "${text:i:1}" in
+      '(') depth=$((depth + 1)) ;;
+      ')') depth=$((depth - 1)) ;;
+    esac
+    i=$((i + 1))
+    if [ "$depth" -eq 0 ]; then
+      AFTER_ARITHMETIC="$i"
+      [ "${text:i:1}" = ")" ]
+      return
+    fi
+  done
+  return 1
+}
+
 split_commands() {
   local text="$1" i=0 c quote="${2:-}" segment="" delimiter="" rest length end
-  local heredoc_is_script="" heredoc_is_quoted=""
+  local heredoc_is_script="" heredoc_is_quoted="" arithmetic_end=0
   length=${#text}
   while [ "$i" -lt "$length" ]; do
     c="${text:i:1}"
     i=$((i + 1))
-    if [ "$c" = '$' ] && [ "${text:i:1}" = "(" ] && [ "$quote" != "'" ]; then
+    if [ -z "$quote" ] && [ "$c" = '$' ] && [ "${text:i:1}" = "'" ]; then
+      quote="$ANSI_QUOTE"
+      i=$((i + 1))
+      continue
+    fi
+    if [ "$c" = '$' ] && [ "${text:i:1}" = "(" ] && [[ "$quote" != *"'" ]]; then
       find_substitution_end "$text" "$((i + 1))"
       end="$AFTER_SUBSTITUTION"
       split_commands "${text:i+1:end-i-1}"
@@ -120,7 +193,7 @@ split_commands() {
       i=$((end + 1))
       continue
     fi
-    if [ "$c" = '`' ] && [ "$quote" != "'" ]; then
+    if [ "$c" = '`' ] && [[ "$quote" != *"'" ]]; then
       rest="${text:i}"
       rest="${rest%%\`*}"
       split_commands "$rest"
@@ -129,10 +202,14 @@ split_commands() {
       continue
     fi
     if [ -n "$quote" ]; then
-      if [ "$c" = "$quote" ]; then
+      if [ "$c" = "${quote#\$}" ]; then
         quote=""
       elif [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
-        [ "${text:i:1}" = $'\n' ] || segment+="${text:i:1}"
+        case "$quote${text:i:1}" in
+          "$ANSI_QUOTE"[nrtvf]) segment+="_" ;;
+          *$'\n') ;;
+          *) segment+="${text:i:1}" ;;
+        esac
         i=$((i + 1))
       else
         case "$c" in
@@ -161,10 +238,9 @@ split_commands() {
         rest="${text:i}"
         if [ "${rest:0:2}" = "<<" ]; then
           i=$((i + 2))
-        elif [[ "$rest" =~ $heredoc_start ]]; then
-          delimiter="${BASH_REMATCH[1]}"
-          heredoc_is_quoted=""
-          [[ "${BASH_REMATCH[0]}" != *[\'\"\\]* ]] || heredoc_is_quoted=1
+        elif [ "$i" -gt "$arithmetic_end" ] && read_heredoc_delimiter "$rest"; then
+          delimiter="$HEREDOC_DELIMITER"
+          heredoc_is_quoted="$HEREDOC_IS_QUOTED"
           i=$((i + 1))
         fi
         segment+=" < "
@@ -173,6 +249,10 @@ split_commands() {
         if [ "$c" = "&" ] && [[ "$segment" =~ [\<\>]$ || "${text:i:1}" = ">" ]]; then
           segment+="$c"
           continue
+        fi
+        rest="${text:i:1}"
+        if [ "$c$rest" = "((" ] && find_arithmetic_end "$text" "$i"; then
+          arithmetic_end="$AFTER_ARITHMETIC"
         fi
         SEGMENTS+=("$segment")
         # The shell can be the heredoc's owner or a later command in the pipe.

@@ -438,6 +438,56 @@ reason() {
   [ "$(decision)" = "deny" ]
 }
 
+@test "a quoted heredoc delimiter can hold any character" {
+  local open
+  for open in '<<"END OF FILE"' "<<'END OF FILE'" '<<-"END OF FILE"' '<< END\ OF\ FILE' '<<END" OF "FILE'; do
+    gate "$(printf 'cat > a.md %s\ntext\nEND OF FILE\ngh pr ready 7' "$open")"
+    [ "$(decision)" = "deny" ]
+
+    gate "$(printf 'cat > a.md %s\ngh pr ready 7\nEND OF FILE\necho done' "$open")"
+    [ -z "$output" ]
+  done
+
+  gate "$(printf 'cat <<"A;B" | tail -1\ntext\nA;B\ngh pr ready 7')"
+  [ "$(decision)" = "deny" ]
+}
+
+@test "a shift in arithmetic is not a heredoc" {
+  local command
+  for command in \
+    '(( x = 1 << 2 ))' \
+    '((x=1<<2))' \
+    '(( x = (1 << 2) + 1 ))' \
+    'for ((i = 1; i < 1 << 4; i++)); do echo "$i"; done' \
+    'x=$((1 << 2))'; do
+    gate "$(printf '%s\ngh pr ready 7' "$command")"
+    [ "$(decision)" = "deny" ]
+  done
+
+  # Two subshells, so this << does open a heredoc.
+  gate "$(printf '((cat <<EOF); true)\ngh pr ready 7\nEOF')"
+  [ -z "$output" ]
+}
+
+@test "a backslash escapes a quote in an ANSI-C string" {
+  local command
+  for command in \
+    "$(printf "echo \$'it\\\\'s'\ngh pr ready 7")" \
+    "$(printf "x=\$(echo \$'it\\\\'s')\ngh pr ready 7")" \
+    "\$'gh' pr ready 7"; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  gate "bash -c \$'cd /tmp\\ngh pr ready 7'"
+  [ "$(decision)" = "ask" ]
+  [[ "$(reason)" == *"shell string"* ]]
+
+  # Nothing expands in one, and the parser must not end it early.
+  gate "$(printf "echo \$'don\\\\'t run \$(gh pr ready 7)\ngh pr ready 7'")"
+  [ -z "$output" ]
+}
+
 @test "a heredoc fed to a shell is parsed as a script" {
   gate "$(printf "bash <<'EOF'\ngh pr ready 7\nEOF")"
   [ "$(decision)" = "deny" ]
