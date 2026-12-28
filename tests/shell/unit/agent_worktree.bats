@@ -376,6 +376,25 @@ fix_jj() {
   [ "$(commit_at "$place" @)" = "$at" ]
 }
 
+@test "a second workspace on the same commit does not confuse the hooks" {
+  make_jj_repo "$REPO"
+  hook create a "$REPO"
+  place="$(last_line)"
+  # jj names both workspaces when asked which one is on this commit.
+  jj -R "$REPO" workspace add --name twin "$ROOT/work/twin" >/dev/null 2>&1
+  (cd "$ROOT/work/twin" && jj edit a@) >/dev/null 2>&1
+  [ "$(commit_at "$place" @)" = "$(commit_at "$ROOT/work/twin" @)" ]
+  hook create a "$REPO"
+  [ "$STATUS" -eq 0 ]
+  [ "$(cat "$OUT")" = "$place" ]
+  hook remove "$place"
+  [ "$STATUS" -eq 0 ]
+  [ ! -e "$place" ]
+  [ -d "$ROOT/work/twin/.jj" ]
+  [ "$(workspaces "$REPO")" = "default
+twin" ]
+}
+
 @test "create reopens an existing name: git-only" {
   make_git_repo "$REPO"
   hook create a "$REPO"

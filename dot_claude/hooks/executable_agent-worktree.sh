@@ -169,15 +169,22 @@ refuse_symlinks() {
 # workspace it was copied from, so ask jj where that one is.
 WORKSPACE=""
 is_our_workspace() {
-  local original root
+  local original names name root
   WORKSPACE=""
   [ -f "$1/.jj/repo" ] || return 1
   original="$(jj_original "$1")" || return 1
   [ "$original" = "$ORIGINAL" ] || return 1
-  WORKSPACE="$(peek_jj -R "$1" workspace list -T 'if(target.current_working_copy(), name ++ "\n")')" || return 1
-  [ -n "$WORKSPACE" ] || return 1
-  root="$(peek_jj -R "$1" workspace root --name "$WORKSPACE")" || return 1
-  [ "$root" -ef "$1" ]
+  # This names every workspace on the same commit, so there can be several.
+  names="$(peek_jj -R "$1" workspace list -T 'if(target.current_working_copy(), name ++ "\n")')" || return 1
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    root="$(peek_jj -R "$1" workspace root --name "$name")" || continue
+    if [ "$root" -ef "$1" ]; then
+      WORKSPACE="$name"
+      return 0
+    fi
+  done <<<"$names"
+  return 1
 }
 
 # Is $1 a linked worktree of the git repository at $ORIGINAL? git keeps a
