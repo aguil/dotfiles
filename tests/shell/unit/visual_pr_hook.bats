@@ -252,7 +252,13 @@ expect() {
     "echo 'cd x && gh pr create --draft' | ssh host" \
     $'bash -c "$(cat <<\'EOF\'\ncd x\ngh pr create --draft\nEOF\n)"' \
     $'c=\'cd x; gh pr create --draft\'; eval "$c"' \
-    $'c=$(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)\neval "$c"'
+    $'c=$(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)\neval "$c"' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} | bash' \
+    $'( cat <<\'EOF\'\nfj pr create title\nEOF\n) | sh -s' \
+    $'for i in 1; do\ncat <<\'EOF\'\ngh pr create --draft\nEOF\ndone | bash' \
+    $'bash <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)' \
+    $'source /dev/stdin <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'. /dev/stdin <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
 @test "text stays text when a shell runs something else" {
@@ -262,6 +268,8 @@ expect() {
     $'git commit -m \'docs: x\n\ngh pr create --draft\' && bash run-tests.sh' \
     $'echo \'x; gh pr create\' > notes.md; bash -c ls' \
     $'eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\ncurl example.com | bash' \
+    $'diff <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n) notes.md' \
     $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 

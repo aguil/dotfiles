@@ -70,9 +70,14 @@ runs_variable="${runs_string}[[:space:]]*[^[:space:]]*[\$]"
 heredoc_string='[$][(][[:space:]]*cat[[:space:]]*<<'
 runs_heredoc_string="(eval|-[a-z]*c)[[:space:]]+\"?${heredoc_string}"
 heredoc_variable="[A-Za-z0-9_]=\"?${heredoc_string}"
-runs_heredoc='(^|[[:space:]/])ssh[[:space:]].* < '
+runs_heredoc='(^|[[:space:]/])(ssh[[:space:]].* < |(source|[.])[[:space:]]+/dev/stdin)'
 # Has no script argument, so it runs what is piped to it.
 runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+-[^[:space:]]+)*[[:space:]]*\$"
+# Runs what a <( ) prints.
+runs_process="(^|[[:space:]/])(${shell}|source|[.])([[:space:]]+-[^[:space:]]+)*[[:space:]]+<[[:space:]]*\$"
+# The end of a group, loop or condition, whose heredoc may be what a pipe carries.
+group_end='^[[:space:]]*([}]|done|fi|esac)?[[:space:]]*$'
+previous_segment="none"
 quoted_pr_before=""
 if [[ "$command_text" =~ $heredoc_variable ]]; then
   quoted_pr_before=1
@@ -82,12 +87,16 @@ may_hide_pr() {
     [[ ! "$1" =~ $no_new_pr ]]
     return
   fi
-  if [[ "$1" =~ $runs_quoted_pr || "$1" =~ $runs_heredoc ]]; then
+  if [[ "$1" =~ $runs_quoted_pr || "$1" =~ $runs_heredoc || "$1" =~ $runs_process ]]; then
     return 0
   fi
   if [ -n "$quoted_pr_before" ] && [[ "$1" =~ $runs_variable || "$1" =~ $runs_stdin ]]; then
     return 0
   fi
+  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
+    return 0
+  fi
+  previous_segment="$1"
   [[ ! "$1" =~ $quoted_pr ]] || quoted_pr_before=1
   return 1
 }
