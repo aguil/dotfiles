@@ -303,10 +303,12 @@ expect() {
     $'cat <<\'EOF\' |\ngh pr create --draft\nEOF\nbash' \
     $'cat <<\'EOF\' | # run it\ngh pr create --draft\nEOF\n\nbash' \
     $'(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)|bash' \
-    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} |& bash'
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} |& bash' \
+    $'{ cat <<\'EOF\'\ngh pr create --draft\nEOF\n} | (bash)'
   expect silent \
     $'cd x && command -v bash\ncat > t.md <<\'EOF\'\n| Case (new) | ok |\ngh pr create --draft\nEOF' \
-    $'(ls) || which bash\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
+    $'(ls) || which bash\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'(ls) || (which bash)\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
 @test "PR commands after syntax the parser can't follow still prompt" {

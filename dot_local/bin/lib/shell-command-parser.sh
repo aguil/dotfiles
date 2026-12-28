@@ -263,13 +263,14 @@ split_commands() {
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
         add_segment "$segment" "$piped"
-        # A command can follow its pipe on a later line. || is not a pipe.
+        # A command can follow its pipe on a later line or in a ( ). || is not a
+        # pipe.
         if [ "$c" = "|" ]; then
           piped=1
           [ "$rest" != "|" ] && [ "${text:i-2:2}" != "||" ] || piped=""
         elif [[ "$segment" == *[![:space:]]* ]]; then
           piped=""
-        elif [ "$c" != $'\n' ] && [ "${text:i-2:2}" != "|&" ]; then
+        elif [[ "$c" != [$'\n('] ]] && [ "${text:i-2:2}" != "|&" ]; then
           piped=""
         fi
         # The shell can be the heredoc's owner or a later command in the pipe.
