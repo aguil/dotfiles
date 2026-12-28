@@ -63,7 +63,7 @@ skip_heredoc() {
 # Sets AFTER_SUBSTITUTION to the index of the ) closing a $( that opened before
 # index $2. Quotes and heredocs inside it can hold unbalanced text.
 find_substitution_end() {
-  local text="$1" length=${#1} i="$2" depth=1 quote="" delimiter="" c rest
+  local text="$1" length=${#1} i="$2" depth=1 quote="" heredocs="" c rest
   while [ "$i" -lt "$length" ]; do
     c="${text:i:1}"
     i=$((i + 1))
@@ -96,16 +96,16 @@ find_substitution_end() {
         if [ "${rest:0:2}" = "<<" ]; then
           i=$((i + 2))
         elif read_heredoc_delimiter "$rest"; then
-          delimiter="$HEREDOC_DELIMITER"
+          heredocs+="$HEREDOC_DELIMITER"$'\n'
           i=$((i + 1))
         fi
         ;;
       $'\n')
-        if [ -n "$delimiter" ]; then
-          skip_heredoc "$text" "$i" "$delimiter"
+        while [ -n "$heredocs" ]; do
+          skip_heredoc "$text" "$i" "${heredocs%%$'\n'*}"
           i="$AFTER_HEREDOC"
-          delimiter=""
-        fi
+          heredocs="${heredocs#*$'\n'}"
+        done
         ;;
     esac
   done
@@ -138,11 +138,11 @@ read_heredoc_delimiter() {
     case "$c" in
       "'" | '"')
         quote="$c"
-        HEREDOC_IS_QUOTED=1
+        HEREDOC_IS_QUOTED=quoted
         ;;
       "\\")
         HEREDOC_DELIMITER+="${text:i:1}"
-        HEREDOC_IS_QUOTED=1
+        HEREDOC_IS_QUOTED=quoted
         i=$((i + 1))
         ;;
       [[:space:]] | ';' | '&' | '|' | '<' | '>' | '(' | ')') break ;;
@@ -173,8 +173,11 @@ find_arithmetic_end() {
 }
 
 split_commands() {
-  local text="$1" i=0 c quote="${2:-}" segment="" delimiter="" rest length end
-  local heredoc_is_script="" heredoc_is_quoted="" arithmetic_end=0
+  local text="$1" i=0 c quote="${2:-}" segment="" rest length end
+  local heredoc_is_script="" arithmetic_end=0
+  # The heredocs opened on this line, one per line: "quoted" or "plain", a space,
+  # and the delimiter.
+  local heredocs="" heredoc
   length=${#text}
   while [ "$i" -lt "$length" ]; do
     c="${text:i:1}"
@@ -238,8 +241,7 @@ split_commands() {
         if [ "${rest:0:2}" = "<<" ]; then
           i=$((i + 2))
         elif [ "$i" -gt "$arithmetic_end" ] && read_heredoc_delimiter "$rest"; then
-          delimiter="$HEREDOC_DELIMITER"
-          heredoc_is_quoted="$HEREDOC_IS_QUOTED"
+          heredocs+="${HEREDOC_IS_QUOTED:-plain} $HEREDOC_DELIMITER"$'\n'
           i=$((i + 1))
         fi
         segment+=" < "
@@ -255,18 +257,20 @@ split_commands() {
         fi
         SEGMENTS+=("$segment")
         # The shell can be the heredoc's owner or a later command in the pipe.
-        if [ -n "$delimiter" ] && is_shell_command "$segment"; then
+        if [ -n "$heredocs" ] && is_shell_command "$segment"; then
           heredoc_is_script=1
         fi
-        if [ "$c" = $'\n' ] && [ -n "$delimiter" ]; then
-          skip_heredoc "$text" "$i" "$delimiter"
+        while [ "$c" = $'\n' ] && [ -n "$heredocs" ]; do
+          heredoc="${heredocs%%$'\n'*}"
+          heredocs="${heredocs#*$'\n'}"
+          skip_heredoc "$text" "$i" "${heredoc#* }"
           end="$AFTER_HEREDOC"
           if [ -n "$heredoc_is_script" ]; then
             SEGMENTS+=("$SCRIPT_START")
             split_commands "${text:i:end-i}"
             SEGMENTS+=("$SCRIPT_END")
           fi
-          if [ -z "$heredoc_is_quoted" ]; then
+          if [ "${heredoc%% *}" = plain ]; then
             rest="${text:i:end-i}"
             # Splitting is slow, and most heredocs have nothing to split.
             if [[ "$rest" == *"\$("* || "$rest" == *"\`"* ]]; then
@@ -276,9 +280,8 @@ split_commands() {
             fi
           fi
           i="$end"
-          delimiter=""
-          heredoc_is_script=""
-        fi
+          [ -n "$heredocs" ] || heredoc_is_script=""
+        done
         segment=""
         ;;
       *) segment+="$c" ;;

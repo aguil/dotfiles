@@ -452,6 +452,21 @@ reason() {
   [ "$(decision)" = "deny" ]
 }
 
+@test "each heredoc opened on a line is read by its own rules" {
+  local command
+  for command in \
+    $'cat <<A - 3<<\'B\'\n$(gh pr ready 7)\nA\ntext\nB' \
+    $'cat <<\'B\' 3<<A\ntext\nB\n$(gh pr ready 7)\nA' \
+    $'cat <<A 3<<A\ntext\nA\nit\'s\nA\ngh pr ready 7' \
+    $'x=$(cat <<A 3<<A\ntext\nA\nit\'s )\nA\n)\ngh pr ready 7'; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  gate $'cat <<\'A\' 3<<\'B\'\n$(gh pr ready 7)\nA\ngh pr ready 7\nB'
+  [ -z "$output" ]
+}
+
 @test "a shift in arithmetic is not a heredoc" {
   local command
   for command in \
