@@ -458,7 +458,7 @@ reason() {
     $'cat <<A - 3<<\'B\'\n$(gh pr ready 7)\nA\ntext\nB' \
     $'cat <<\'B\' 3<<A\ntext\nB\n$(gh pr ready 7)\nA' \
     $'cat <<A 3<<A\ntext\nA\nit\'s\nA\ngh pr ready 7' \
-    $'x=$(cat <<A 3<<A\ntext\nA\nit\'s )\nA\n)\ngh pr ready 7'; do
+    $'x=$(cat <<A 3<<A\ntext\nA\n) it\'s\nA\n)\ngh pr ready 7'; do
     gate "$command"
     [ "$(decision)" = "deny" ]
   done
