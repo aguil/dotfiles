@@ -251,7 +251,8 @@ expect() {
     "echo 'cd x; fj pr create title' | tee x.sh | sh -s" \
     "echo 'cd x && gh pr create --draft' | ssh host" \
     $'bash -c "$(cat <<\'EOF\'\ncd x\ngh pr create --draft\nEOF\n)"' \
-    $'c=\'cd x; gh pr create --draft\'; eval "$c"'
+    $'c=\'cd x; gh pr create --draft\'; eval "$c"' \
+    $'c=$(cat <<\'EOF\'\ngh pr create --draft\nEOF\n)\neval "$c"'
 }
 
 @test "text stays text when a shell runs something else" {
@@ -259,7 +260,9 @@ expect() {
     $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\nbash -c \'bats t.bats\'' \
     $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\nbash run-tests.sh t.bats' \
     $'git commit -m \'docs: x\n\ngh pr create --draft\' && bash run-tests.sh' \
-    $'echo \'x; gh pr create\' > notes.md; bash -c ls'
+    $'echo \'x; gh pr create\' > notes.md; bash -c ls' \
+    $'eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
 @test "PR commands after syntax the parser can't follow still prompt" {
