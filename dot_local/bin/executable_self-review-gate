@@ -60,11 +60,12 @@ respond() {
 }
 
 # A crash here would let the command through unchecked, so it goes to the
-# operator. This is an EXIT trap because some bash errors never reach ERR.
+# operator. This is an EXIT trap because some bash errors never reach ERR, and it
+# checks a marker because bash before 4.4 reports status 0 for some of them.
+finished=""
 ask_on_failure() {
-  local status=$?
   trap - EXIT
-  if [ "$status" -ne 0 ]; then
+  if [ -z "$finished" ]; then
     decision="ask"
     reasons="The self-review gate failed while checking this command, so it can't confirm a review."
     respond
@@ -369,8 +370,5 @@ else
   done
 fi
 
-if [ -z "$decision" ]; then
-  exit 0
-fi
-
-respond
+[ -z "$decision" ] || respond
+finished=1

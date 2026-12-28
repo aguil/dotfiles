@@ -12,6 +12,8 @@
 is_shell_command() {
   local words=() word
   read -r -a words <<<"$1" || true
+  # Bash before 4.4 treats an empty array as unset, which set -u makes fatal.
+  [ "${#words[@]}" -gt 0 ] || return 1
   for word in "${words[@]}"; do
     case "$word" in
       bash | sh | zsh | dash | */bash | */sh | */zsh | */dash) return 0 ;;

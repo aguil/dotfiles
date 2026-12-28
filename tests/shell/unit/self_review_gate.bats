@@ -276,6 +276,26 @@ reason() {
   [[ "$output" == *"failed"* ]]
 }
 
+@test "a gate that stops early with status 0 asks the operator" {
+  # Bash before 4.4 ends the script this way on an empty array under set -u.
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  use_gate_copy
+  printf 'split_commands() { exit 0; }\n' >>"$LIB"
+  gate 'gh pr ready 7'
+  [ "$status" -eq 0 ]
+  [ "$(decision)" = "ask" ]
+  [[ "$(reason)" == *"failed"* ]]
+}
+
+@test "a PR command after && on a heredoc's opening line is gated" {
+  # Only bash before 4.4 let these through.
+  gate "$(printf "cat > body.md <<'EOF' && gh pr ready 7\ntext\nEOF")"
+  [ "$(decision)" = "deny" ]
+
+  gate "$(printf "cat > body.md <<'EOF' && gh pr create --title x\ntext\nEOF")"
+  [ "$(decision)" = "deny" ]
+}
+
 @test "a push before gh pr ready asks the operator" {
   add_run r1 7 "$HEAD_SHA" 0 passed
   local command
