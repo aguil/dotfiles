@@ -58,17 +58,29 @@ opens_pr() {
 }
 
 # The parser reads some PR commands as text or as arguments: in a string or
-# heredoc that a shell or ssh runs, or after a wrapper such as timeout. A line
-# that starts with a PR command counts there. Whitespace in quoted text arrives
-# here as underscores.
-runs_string='(^|[[:space:]/])(eval|ssh|(ba|z|da)?sh[[:space:]](.*[[:space:]])?-[a-z]*c)[[:space:]].*(gh|fj)_.*pr_+(create|new)'
+# heredoc that something runs, or after a wrapper such as timeout. A line that
+# starts with a PR command counts there. Whitespace in quoted text arrives here
+# as underscores, and a $( ) as one underscore.
+shell='((ba|z|da|k|fi)?sh|su|script)'
+quoted_pr='(gh|fj)_.*pr_+(create|new)'
+# Runs a string that mentions a PR command, or one only known at run time.
+runs_string="(^|[[:space:]/])(eval|ssh|${shell}[[:space:]](.*[[:space:]])?(-[a-z]*c|<))[[:space:]]"
+runs_string+="(.*${quoted_pr}|[[:space:]]*(_+|[^[:space:]]*[\$][^[:space:]]*)([[:space:]]|\$))"
 runs_heredoc='(^|[[:space:]/])ssh[[:space:]].* < '
+# Has no script argument, so it runs what is piped to it.
+runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+-[^[:space:]]+)*[[:space:]]*\$"
+quoted_pr_before=""
 may_hide_pr() {
   if [[ "$1" =~ (^|[[:space:]])${pr_command} ]]; then
     [[ ! "$1" =~ $no_new_pr ]]
-  else
-    [[ "$1" =~ $runs_string || "$1" =~ $runs_heredoc ]]
+    return
   fi
+  if [[ "$1" =~ $runs_string || "$1" =~ $runs_heredoc ]] ||
+    [[ -n "$quoted_pr_before" && "$1" =~ $runs_stdin ]]; then
+    return 0
+  fi
+  [[ ! "$1" =~ $quoted_pr ]] || quoted_pr_before=1
+  return 1
 }
 
 line_opens_pr=""
