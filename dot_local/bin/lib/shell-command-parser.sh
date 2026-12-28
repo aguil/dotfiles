@@ -1,4 +1,5 @@
 # shellcheck shell=bash
+# shellcheck disable=SC2034 # callers read these variables
 # Splits a shell command line into the simple commands it runs, for agent hooks
 # that look for a command and must not react to text that only mentions it.
 #
@@ -28,6 +29,14 @@ SCRIPT_START=$'\001start'
 SCRIPT_END=$'\001end'
 AFTER_HEREDOC=0
 AFTER_SUBSTITUTION=0
+# Set when a quote, heredoc, or substitution never closed. The parser may then
+# have read commands as text.
+PARSE_INCOMPLETE=""
+# The shell also runs $( ) and backticks in a heredoc with an unquoted delimiter.
+# Set this after loading to split those too. self-review-gate does not.
+SPLIT_HEREDOC_SUBSTITUTIONS=""
+# Stands in for a quote while splitting such a heredoc, where ' and " are text.
+HEREDOC_TEXT=$'\001'
 
 # Sets AFTER_HEREDOC to the index just past the line that ends a heredoc.
 skip_heredoc() {
@@ -37,9 +46,11 @@ skip_heredoc() {
     line="${rest%%$'\n'*}"
     i=$((i + ${#line} + 1))
     if [ "${line#"${line%%[!$'\t']*}"}" = "$delimiter" ]; then
-      break
+      AFTER_HEREDOC="$i"
+      return 0
     fi
   done
+  PARSE_INCOMPLETE=1
   AFTER_HEREDOC="$i"
 }
 
@@ -87,13 +98,14 @@ find_substitution_end() {
         ;;
     esac
   done
+  PARSE_INCOMPLETE=1
   AFTER_SUBSTITUTION="$length"
 }
 
 heredoc_start='^<-?[[:space:]]*\\?['"'"'"]?([^[:space:]'"'"'";&|<>()]+)'
 split_commands() {
-  local text="$1" i=0 c quote="" segment="" delimiter="" rest length end
-  local heredoc_is_script=""
+  local text="$1" i=0 c quote="${2:-}" segment="" delimiter="" rest length end
+  local heredoc_is_script="" heredoc_is_quoted=""
   length=${#text}
   while [ "$i" -lt "$length" ]; do
     c="${text:i:1}"
@@ -117,7 +129,7 @@ split_commands() {
     if [ -n "$quote" ]; then
       if [ "$c" = "$quote" ]; then
         quote=""
-      elif [ "$c" = "\\" ] && [ "$quote" = '"' ]; then
+      elif [ "$c" = "\\" ] && [ "$quote" != "'" ]; then
         [ "${text:i:1}" = $'\n' ] || segment+="${text:i:1}"
         i=$((i + 1))
       else
@@ -149,6 +161,8 @@ split_commands() {
           i=$((i + 2))
         elif [[ "$rest" =~ $heredoc_start ]]; then
           delimiter="${BASH_REMATCH[1]}"
+          heredoc_is_quoted=""
+          [[ "${BASH_REMATCH[0]}" != *[\'\"\\]* ]] || heredoc_is_quoted=1
           i=$((i + 1))
         fi
         segment+=" < "
@@ -171,6 +185,9 @@ split_commands() {
             split_commands "${text:i:end-i}"
             SEGMENTS+=("$SCRIPT_END")
           fi
+          if [ -n "$SPLIT_HEREDOC_SUBSTITUTIONS" ] && [ -z "$heredoc_is_quoted" ]; then
+            split_commands "${text:i:end-i}" "$HEREDOC_TEXT"
+          fi
           i="$end"
           delimiter=""
           heredoc_is_script=""
@@ -181,9 +198,11 @@ split_commands() {
     esac
   done
   SEGMENTS+=("$segment")
+  if [ -n "$quote" ] && [ "$quote" != "$HEREDOC_TEXT" ]; then
+    PARSE_INCOMPLETE=1
+  fi
 }
 
 # Last on purpose: callers check it, so a truncated file does not count as
 # loaded.
-# shellcheck disable=SC2034
 SHELL_COMMAND_PARSER_LOADED=1

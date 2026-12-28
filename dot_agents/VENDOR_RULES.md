@@ -80,6 +80,8 @@ Skills need no publishing for Cursor. It reads `~/.agents/skills` directly.
 Agents run the `visual-pr` skill after opening a PR. A rule in
 `global-instructions.md` asks for it, and `~/.local/bin/visual-pr-hook` reminds
 the agent right after `gh pr create`, `gh pr new`, or `fj pr create` succeeds.
+Text that only mentions one of them, in a heredoc, a quoted string, or a
+comment, does not count.
 
 - Claude: `PostToolUse` entry merged by `dot_claude/modify_settings.json`.
 - Cursor: `postToolUse` entry merged into `~/.cursor/hooks.json` by
@@ -88,6 +90,9 @@ the agent right after `gh pr create`, `gh pr new`, or `fj pr create` succeeds.
 The skill in `dot_agents/skills/visual-pr/` is an unmodified copy of
 `humanlayer/skills`; keep local behavior in the rule and hook so it can be
 refreshed from upstream.
+
+Both hooks read commands with `dot_local/bin/lib/shell-command-parser.sh`. The
+reminder stays silent if that library doesn't load.
 
 ## PR readiness
 
@@ -107,6 +112,7 @@ before the command runs:
 | `gh pr ready` after any other mention of `GH_REPO` or `GH_HOST` | Asks   |
 | PR command over 64 KB, or with a `0x01` byte                    | Asks   |
 | The gate fails while checking a PR command                      | Asks   |
+| PR command, and the gate can't load its parser                  | Asks   |
 | `gh pr ready`, clean review of the head                         | Passes |
 
 A review counts when a `.agents-code-review/runs/*/result.json` in the PR's

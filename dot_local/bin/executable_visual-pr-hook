@@ -8,6 +8,8 @@
 # anything unexpected exits 0 with no output.
 
 set -euo pipefail
+export LC_ALL=C
+trap 'exit 0' EXIT
 
 format="${1:-}"
 skill_dir="${HOME}/.agents/skills/visual-pr"
@@ -30,26 +32,72 @@ command_text="$(jq -r '
   | if type == "string" then . else "" end
 ' 2>/dev/null)" || exit 0
 
-# Anchored to the start of a shell command so a PR command quoted in an echo, a
-# search, or a commit message does not match.
-prefix='(^|[;&|(])[[:space:]]*(command[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
-global_flags='([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*'
-pattern="${prefix}(gh|fj)${global_flags}[[:space:]]+pr[[:space:]]+(create|new)([[:space:]]|$)"
+# This runs after every shell command, and parsing a long one is slow, so leave
+# when the words are not there. Continuations and quotes can split them.
+fast_path_text="${command_text//$'\\\n'/}"
+fast_path_text="${fast_path_text//[\"\'\\]/}"
+if ! [[ "$fast_path_text" =~ pr[[:space:]]+(create|new) ]]; then
+  exit 0
+fi
 
-matched=""
+bin_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+unset SHELL_COMMAND_PARSER_LOADED
+# shellcheck source=/dev/null
+if ! . "$bin_dir/lib/shell-command-parser.sh" 2>/dev/null ||
+  [ "${SHELL_COMMAND_PARSER_LOADED:-}" != 1 ]; then
+  exit 0
+fi
+
+pr_command='(gh|fj)([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr[[:space:]]+(create|new)([[:space:]]|$)'
+command_start='(^|[;&|(])[[:space:]]*(command[[:space:]]+)?([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*'
+# These forms do not leave a new PR behind.
+no_new_pr='[[:space:]](--help|-h|--dry-run|--web|-w)([[:space:]]|$)'
+
+opens_pr() {
+  [[ "$1" =~ ${command_start}${pr_command} ]] && [[ ! "$1" =~ $no_new_pr ]]
+}
+
+# The parser reads some PR commands as text or as arguments: in a string or
+# heredoc that a shell or ssh runs, or after a wrapper such as timeout. A line
+# that starts with a PR command counts there. Whitespace in quoted text arrives
+# here as underscores.
+runs_string='(^|[[:space:]/])(eval|ssh|(ba|z|da)?sh[[:space:]](.*[[:space:]])?-[a-z]*c)[[:space:]].*(gh|fj)_.*pr_+(create|new)'
+runs_heredoc='(^|[[:space:]/])ssh[[:space:]].* < '
+may_hide_pr() {
+  if [[ "$1" =~ (^|[[:space:]])${pr_command} ]]; then
+    [[ ! "$1" =~ $no_new_pr ]]
+  else
+    [[ "$1" =~ $runs_string || "$1" =~ $runs_heredoc ]]
+  fi
+}
+
+line_opens_pr=""
 while IFS= read -r line; do
-  if printf '%s\n' "$line" | grep -Eq -- "$pattern"; then
-    matched="$line"
+  if opens_pr "$line"; then
+    line_opens_pr=1
     break
   fi
 done <<<"$command_text"
 
-if [ -z "$matched" ]; then
-  exit 0
+matched=""
+# The parser uses 0x01 as a marker, and its time grows with the square of the
+# length.
+if [ "${#command_text}" -gt 65536 ] || [[ "$command_text" == *$'\001'* ]]; then
+  matched="$line_opens_pr"
+else
+  # shellcheck disable=SC2034
+  SPLIT_HEREDOC_SUBSTITUTIONS=1
+  split_commands "$command_text"
+  [ -z "$PARSE_INCOMPLETE" ] || matched="$line_opens_pr"
+  for segment in "${SEGMENTS[@]}"; do
+    if opens_pr "$segment" || { [ -n "$line_opens_pr" ] && may_hide_pr "$segment"; }; then
+      matched=1
+      break
+    fi
+  done
 fi
 
-# These forms do not leave a new PR behind.
-if printf '%s\n' "$matched" | grep -Eq -- '[[:space:]](--help|-h|--dry-run|--web|-w)([[:space:]]|$)'; then
+if [ -z "$matched" ]; then
   exit 0
 fi
 
