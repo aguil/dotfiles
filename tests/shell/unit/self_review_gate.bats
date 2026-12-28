@@ -488,6 +488,47 @@ reason() {
   [ -z "$output" ]
 }
 
+@test "substitutions in a heredoc with an unquoted delimiter are gated" {
+  local command
+  for command in \
+    $'cat <<EOF\n$(gh pr ready 7)\nEOF' \
+    $'cat > a.md <<EOF\nit\'s `gh pr ready 7`\nEOF' \
+    $'cat <<-EOF | tail -1\n\tsay "$(gh pr create --title x)\n\tEOF'; do
+    gate "$command"
+    [ "$(decision)" = "deny" ]
+  done
+
+  for command in \
+    $'cat <<\'EOF\'\n$(gh pr ready 7)\nEOF' \
+    $'cat <<EOF\n\\$(gh pr ready 7) \\`gh pr ready 7\\`\ngh pr ready 7\nEOF'; do
+    gate "$command"
+    [ -z "$output" ]
+  done
+}
+
+@test "text in a heredoc doesn't count as setting GH_REPO" {
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  gate $'cat > a.md <<EOF\nset GH_REPO first\nEOF\ngh pr ready 7'
+  [ -z "$output" ]
+}
+
+@test "a PR command asks the operator when the parser loses track" {
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  local command
+  for command in \
+    $'cat <<EOF\ntext\ngh pr ready 7' \
+    $'echo "open\ngh pr ready 7' \
+    $'a[1<<2]=x\ngh pr create --title x'; do
+    gate "$command"
+    [ "$(decision)" = "ask" ]
+    [[ "$(reason)" == *"lost track"* ]]
+  done
+
+  # No PR command, though the words are there.
+  gate $'cat <<EOF\ngh pr view 7; echo ready'
+  [ -z "$output" ]
+}
+
 @test "a heredoc fed to a shell is parsed as a script" {
   gate "$(printf "bash <<'EOF'\ngh pr ready 7\nEOF")"
   [ "$(decision)" = "deny" ]

@@ -113,6 +113,7 @@ before the command runs:
 | PR command over 64 KB, or with a `0x01` byte                    | Asks   |
 | The gate fails while checking a PR command                      | Asks   |
 | PR command, and the gate can't load its parser                  | Asks   |
+| PR command, and a quote or heredoc the gate can't follow        | Asks   |
 | `gh pr ready`, clean review of the head                         | Passes |
 
 A review counts when a `.agents-code-review/runs/*/result.json` in the PR's

@@ -133,8 +133,6 @@ if any_line_opens_pr "$plain_start" && [[ ! "$command_text" =~ $no_new_pr ]]; th
 elif [ "${#command_text}" -gt 32768 ] || [[ "$command_text" == *$'\001'* ]]; then
   matched="$line_opens_pr"
 else
-  # shellcheck disable=SC2034
-  SPLIT_HEREDOC_SUBSTITUTIONS=1
   split_commands "$command_text"
   if [ -n "$PARSE_INCOMPLETE" ] || [[ "$command_text" =~ $runs_heredoc_string ]]; then
     matched="$line_opens_pr"

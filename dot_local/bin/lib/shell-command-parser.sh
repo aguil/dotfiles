@@ -4,7 +4,7 @@
 # that look for a command and must not react to text that only mentions it.
 #
 # self-review-gate can block a command and visual-pr-hook only reminds, so a
-# change here must keep the gate's decisions the same.
+# change here must not make the gate overlook a command.
 #
 # Callers set LC_ALL=C first: indexing is by byte, and slow in a UTF-8 locale.
 
@@ -34,11 +34,10 @@ AFTER_SUBSTITUTION=0
 # Set when a quote, heredoc, or substitution never closed. The parser may then
 # have read commands as text.
 PARSE_INCOMPLETE=""
-# The shell also runs $( ) and backticks in a heredoc with an unquoted delimiter.
-# Set this after loading to split those too. self-review-gate does not.
-SPLIT_HEREDOC_SUBSTITUTIONS=""
-# Stands in for a quote while splitting such a heredoc, where ' and " are text.
-HEREDOC_TEXT=$'\001'
+# Stands in for a quote while splitting a heredoc with an unquoted delimiter, where
+# ' and " are text but the shell still runs $( ) and backticks. The segment that
+# holds the text itself starts with this.
+HEREDOC_TEXT=$'\001text'
 # Stands in for the quote in $'...', where a backslash escapes, unlike in '...'.
 ANSI_QUOTE="\$'"
 HEREDOC_DELIMITER=""
@@ -180,7 +179,7 @@ split_commands() {
   while [ "$i" -lt "$length" ]; do
     c="${text:i:1}"
     i=$((i + 1))
-    if [ -z "$quote" ] && [ "$c" = '$' ] && [ "${text:i:1}" = "'" ]; then
+    if [ "$c" = '$' ] && [ -z "$quote" ] && [ "${text:i:1}" = "'" ]; then
       quote="$ANSI_QUOTE"
       i=$((i + 1))
       continue
@@ -267,8 +266,14 @@ split_commands() {
             split_commands "${text:i:end-i}"
             SEGMENTS+=("$SCRIPT_END")
           fi
-          if [ -n "$SPLIT_HEREDOC_SUBSTITUTIONS" ] && [ -z "$heredoc_is_quoted" ]; then
-            split_commands "${text:i:end-i}" "$HEREDOC_TEXT"
+          if [ -z "$heredoc_is_quoted" ]; then
+            rest="${text:i:end-i}"
+            # Splitting is slow, and most heredocs have nothing to split.
+            if [[ "$rest" == *"\$("* || "$rest" == *"\`"* ]]; then
+              split_commands "$rest" "$HEREDOC_TEXT"
+            else
+              SEGMENTS+=("$HEREDOC_TEXT${rest//[[:space:]]/_}")
+            fi
           fi
           i="$end"
           delimiter=""
@@ -279,10 +284,12 @@ split_commands() {
       *) segment+="$c" ;;
     esac
   done
-  SEGMENTS+=("$segment")
-  if [ -n "$quote" ] && [ "$quote" != "$HEREDOC_TEXT" ]; then
+  if [ "$quote" = "$HEREDOC_TEXT" ]; then
+    segment="$HEREDOC_TEXT$segment"
+  elif [ -n "$quote" ]; then
     PARSE_INCOMPLETE=1
   fi
+  SEGMENTS+=("$segment")
 }
 
 # Last on purpose: callers check it, so a truncated file does not count as
