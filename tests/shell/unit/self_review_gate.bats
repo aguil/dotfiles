@@ -668,9 +668,11 @@ expect_heredoc_ask() {
     "${text}(ls) || which bash" \
     "${text}(ls) || (which bash)" \
     "${text}{ ls; } && bash x.sh" \
+    "${text}{ ls; } || bash x.sh" \
     "${text}(ls) | tee f; bash x.sh" \
     "${text}(ls) | tee f"$'\nbash x.sh' \
     "(ls) | bash"$'\n'"${text}" \
+    "{ ls; } | bash"$'\n'"${text}" \
     "{ ${text}} | tail -5" \
     "{ ${text}}"$'\nbash x.sh' \
     $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\ntail -5' \
