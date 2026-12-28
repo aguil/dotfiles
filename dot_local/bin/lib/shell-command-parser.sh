@@ -29,10 +29,10 @@ SEGMENTS=()
 # For each segment, 1 when a pipe feeds it, or "heredoc" when that pipe may carry
 # the text of a heredoc that was not read as a script.
 SEGMENT_IS_PIPED=()
-# Set once a heredoc was read as text.
-SEEN_HEREDOC_TEXT=""
-# The end of a group, loop or condition, with any redirections. A ( ) group ends
-# in a ) instead, so only its redirections are left.
+# How many heredocs were read as text so far.
+HEREDOC_TEXTS=0
+# The end of a group, loop or condition, with any redirections. A ( ) ends in a )
+# instead, so only its redirections are left.
 COMPOUND_END='^[[:space:]]*([}]|done|fi|esac)([[:space:]<>]|$)'
 ONLY_OPENS_GROUP='^[[:space:]]*[{][[:space:]]*$'
 ONLY_REDIRECTIONS='^[[:space:]]*([0-9]*[<>&].*)?$'
@@ -182,10 +182,11 @@ find_arithmetic_end() {
   return 1
 }
 
-# True when a pipe after segment $1 carries what a group, loop or condition
-# prints. $2 is the character that ended the segment before it.
-ends_compound() {
-  [[ "$1" =~ $COMPOUND_END ]] || [[ "$2" = ")" && "$1" =~ $ONLY_REDIRECTIONS ]]
+# True when a pipe after segment $1 may carry heredoc text that a group, loop or
+# condition prints. $2 is set when a ( ) with such text ended just before it.
+prints_heredoc() {
+  [ "$HEREDOC_TEXTS" -gt 0 ] && [[ "$1" =~ $COMPOUND_END ]] ||
+    [[ -n "$2" && "$1" =~ $ONLY_REDIRECTIONS ]]
 }
 
 add_segment() {
@@ -195,7 +196,11 @@ add_segment() {
 
 split_commands() {
   local text="$1" i=0 c quote="${2:-}" segment="" rest length end
-  local heredoc_is_script="" arithmetic_end=0 piped="" separator=""
+  local heredoc_is_script="" arithmetic_end=0 piped=""
+  # For each open (, the value of HEREDOC_TEXTS when it opened, innermost first. The
+  # ) of a case pattern takes one too many, which leaves an older, lower count, or
+  # none. Both only make a ( ) count as having heredoc text.
+  local opened="" closed_heredoc=""
   # The heredocs opened on this line, one per line: "quoted" or "plain", a space,
   # and the delimiter.
   local heredocs="" heredoc
@@ -277,12 +282,16 @@ split_commands() {
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
         add_segment "$segment" "$piped"
+        if [ "$c" = "(" ]; then
+          # What a pipe carries into a ( ) can come out of it again.
+          [ "$piped" = heredoc ] && opened="0 $opened" || opened="$HEREDOC_TEXTS $opened"
+        fi
         # A command can follow its pipe on a later line, in a ( ) or in a { }. || is
         # not a pipe.
         if [ "$c" = "|" ]; then
           if [ "$rest" = "|" ] || [ "${text:i-2:2}" = "||" ]; then
             piped=""
-          elif [ -n "$SEEN_HEREDOC_TEXT" ] && ends_compound "$segment" "$separator"; then
+          elif prints_heredoc "$segment" "$closed_heredoc"; then
             piped=heredoc
           elif [ "$piped" != heredoc ]; then
             piped=1
@@ -292,7 +301,12 @@ split_commands() {
         elif [[ "$c" != [$'\n('] ]] && [ "${text:i-2:2}" != "|&" ]; then
           piped=""
         fi
-        separator="$c"
+        closed_heredoc=""
+        if [ "$c" = ")" ]; then
+          rest="${opened%% *}"
+          opened="${opened#* }"
+          [ "${rest:-0}" -ge "$HEREDOC_TEXTS" ] || closed_heredoc=1
+        fi
         # The shell can be the heredoc's owner or a later command in the pipe.
         if [ -n "$heredocs" ] && is_shell_command "$segment"; then
           heredoc_is_script=1
@@ -307,7 +321,7 @@ split_commands() {
             split_commands "${text:i:end-i}"
             add_segment "$SCRIPT_END"
           else
-            SEEN_HEREDOC_TEXT=1
+            HEREDOC_TEXTS=$((HEREDOC_TEXTS + 1))
             # The line ended in a pipe, so the command after the body reads it.
             [ -z "$piped" ] || piped=heredoc
           fi
