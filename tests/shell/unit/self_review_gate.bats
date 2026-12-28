@@ -617,6 +617,9 @@ expect_heredoc_ask() {
     "{ ${text}} | # run it"$'\n\nbash' \
     "{ ${text}} | (bash)" \
     "{ ${text}} | { bash; }" \
+    "{ ${text}} | {"$'\nbash\n}' \
+    "{ ${text}} | { (bash); }" \
+    "{ ${text}} | ( { # run it"$'\n\nbash\n} )' \
     "{ ${text}} | bash -s -- x" \
     "{ ${text}} | sudo bash -o pipefail" \
     "{ ${text}} | tee f | bash" \
@@ -637,6 +640,8 @@ expect_heredoc_ask() {
     $'cat <<\'EOF\' | tee f |\ngh pr ready 7\nEOF\nbash' \
     $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\ntee f | bash' \
     $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\n(bash)' \
+    $'cat <<\'EOF\' | {\ngh pr ready 7\nEOF\nbash\n}' \
+    $'cat <<\'EOF\' | (\ngh pr ready 7\nEOF\nbash\n)' \
     $'cat <<\'A\' 3<<\'B\' |\ngh pr ready 7\nA\ntext\nB\nbash'
 }
 

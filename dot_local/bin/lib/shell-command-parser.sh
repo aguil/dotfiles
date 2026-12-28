@@ -34,6 +34,7 @@ SEEN_HEREDOC_TEXT=""
 # The end of a group, loop or condition, with any redirections. A ( ) group ends
 # in a ) instead, so only its redirections are left.
 COMPOUND_END='^[[:space:]]*([}]|done|fi|esac)([[:space:]<>]|$)'
+ONLY_OPENS_GROUP='^[[:space:]]*[{][[:space:]]*$'
 ONLY_REDIRECTIONS='^[[:space:]]*([0-9]*[<>&].*)?$'
 # A heredoc script runs in a child shell, so its cd ends with it.
 SCRIPT_START=$'\001start'
@@ -276,8 +277,8 @@ split_commands() {
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
         add_segment "$segment" "$piped"
-        # A command can follow its pipe on a later line or in a ( ). || is not a
-        # pipe.
+        # A command can follow its pipe on a later line, in a ( ) or in a { }. || is
+        # not a pipe.
         if [ "$c" = "|" ]; then
           if [ "$rest" = "|" ] || [ "${text:i-2:2}" = "||" ]; then
             piped=""
@@ -286,7 +287,7 @@ split_commands() {
           elif [ "$piped" != heredoc ]; then
             piped=1
           fi
-        elif [[ "$segment" == *[![:space:]]* ]]; then
+        elif [[ "$segment" == *[![:space:]]* && ! "$segment" =~ $ONLY_OPENS_GROUP ]]; then
           piped=""
         elif [[ "$c" != [$'\n('] ]] && [ "${text:i-2:2}" != "|&" ]; then
           piped=""
