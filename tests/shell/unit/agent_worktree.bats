@@ -255,6 +255,25 @@ fix_jj() {
   [ ! -e "$REPO.worktrees/team" ]
 }
 
+@test "create after a plain git commit loses nothing" {
+  make_jj_repo "$REPO"
+  echo mine >"$REPO/unfinished.txt"
+  jj -R "$REPO" st >/dev/null 2>&1
+  old="$(commit_at "$REPO" @)"
+  # jj has not seen this edit or this commit. Like any jj command, making the
+  # workspace imports both, and gives @ a new change ID on the new HEAD.
+  echo more >>"$REPO/unfinished.txt"
+  git -C "$REPO" commit -q --allow-empty -m "plain git"
+  hook create a "$REPO"
+  [ "$STATUS" -eq 0 ]
+  [ "$(commit_at "$REPO" @-)" = "$(git -C "$REPO" rev-parse HEAD)" ]
+  [ "$(cat "$REPO/unfinished.txt")" = "mine
+more" ]
+  [ "$(peek "$REPO" file show -r @ 'root:"unfinished.txt"')" = "mine
+more" ]
+  peek "$REPO" log --no-graph -T 'commit_id ++ "\n"' | grep -qx "$old"
+}
+
 @test "create refuses a name that is not one folder" {
   make_git_repo "$REPO"
   for name in "" . .. -x $'a\nb'; do
