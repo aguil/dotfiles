@@ -61,9 +61,11 @@ opens_pr() {
 # heredoc that something runs, or after a wrapper such as timeout. A line that
 # starts with a PR command counts there. Whitespace in quoted text arrives here
 # as underscores.
-shell='((ba|z|da|k|fi)?sh|su|script)'
+# Programs whose -c takes a shell command. Not python or the like, whose code
+# often only writes text.
+shell='((ba|z|da|k|fi)?sh|[$][{]?SHELL[}]?|su|script|mise|flock)'
 quoted_pr='(gh|fj)_.*pr_+(create|new)'
-runs_string="(^|[[:space:]/])(eval|ssh|${shell}[[:space:]](.*[[:space:]])?(-[a-z]*c|<))[[:space:]]"
+runs_string="(^|[[:space:]/])(eval|trap|ssh|${shell}[[:space:]](.*[[:space:]])?(-[a-z]*c|<))[[:space:]]"
 runs_quoted_pr="${runs_string}.*${quoted_pr}"
 runs_variable="${runs_string}[[:space:]]*[^[:space:]]*[\$]"
 # In the unparsed command: a heredoc that becomes the string, or a variable.

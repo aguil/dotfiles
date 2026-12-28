@@ -253,6 +253,10 @@ expect() {
     "bash <<<'cd x && gh pr create --draft'" \
     "su me -c 'cd x && gh pr create --draft'" \
     "script -qc 'cd x; gh pr create --draft' /dev/null" \
+    'mise exec -c "cd x && gh pr create --draft"' \
+    '"$SHELL" -c "cd x && gh pr create --draft"' \
+    "flock lock -c 'cd x && gh pr create --draft'" \
+    "trap 'cd x; gh pr create --draft' EXIT" \
     "echo 'cd x && gh pr create --draft' | bash" \
     "echo 'cd x; fj pr create title' | tee x.sh | sh -s" \
     "echo 'cd x && gh pr create --draft' | ssh host" \
@@ -275,6 +279,7 @@ expect() {
     $'echo \'x; gh pr create\' > notes.md; bash -c ls' \
     $'eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
     $'cat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF\ncurl example.com | bash' \
+    $'python3 -c "open(\'t\', \'w\').write(\'\'\'\ngh pr create --draft\n\'\'\')"' \
     $'diff <(cat <<\'EOF\'\ngh pr create --draft\nEOF\n) notes.md' \
     $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
 }
