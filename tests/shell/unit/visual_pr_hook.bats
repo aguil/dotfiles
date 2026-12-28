@@ -290,6 +290,13 @@ expect() {
     $'bash -c "$setup"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
+@test "text stays text after a command that ends in a shell name" {
+  expect silent \
+    $'cd x && eval "$(mise activate bash)"\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'ls\n\ncommand -v bash\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'ls\n# setup\nwhich fish || true\ncat > t.bats <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
 @test "PR commands after syntax the parser can't follow still prompt" {
   expect prompt \
     $'(( x = 1 << 2 ))\ngh pr create --draft' \

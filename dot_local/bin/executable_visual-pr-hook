@@ -79,6 +79,9 @@ runs_stdin="(^|[[:space:]/])(${shell}|ssh[[:space:]]+[^[:space:]]+)([[:space:]]+
 runs_process="(^|[[:space:]/])(${shell}|source|[.])([[:space:]]+-[^[:space:]]+)*[[:space:]]+<[[:space:]]*\$"
 # The end of a group, loop or condition, whose heredoc may be what a pipe carries.
 group_end='^[[:space:]]*([}]|done|fi|esac)?[[:space:]]*$'
+# In the unparsed command: that pipe. The parser also leaves empty segments after
+# &&, comments, and blank lines, which look like the end of a ( ) group.
+piped_group='([)}]|(^|[;[:space:]])(done|fi|esac))[[:space:]]*[|]([^|]|$)'
 previous_segment="none"
 quoted_pr_before=""
 if [[ "$command_text" =~ $heredoc_variable ]]; then
@@ -95,7 +98,7 @@ may_hide_pr() {
   if [ -n "$quoted_pr_before" ] && [[ "$1" =~ $runs_variable || "$1" =~ $runs_stdin ]]; then
     return 0
   fi
-  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin ]]; then
+  if [[ "$previous_segment" =~ $group_end && "$1" =~ $runs_stdin && "$command_text" =~ $piped_group ]]; then
     return 0
   fi
   previous_segment="$1"
