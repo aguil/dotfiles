@@ -288,7 +288,7 @@ split_commands() {
         if [ "$c$rest" = "((" ] && find_arithmetic_end "$text" "$i"; then
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
-        add_segment "$segment" "$piped"
+        add_segment "$segment" "${piped#\{}"
         if [ "$c" = "(" ]; then
           rest="$HEREDOC_TEXTS"
           # What a pipe carries into a ( ) can come out of it again.
@@ -309,7 +309,11 @@ split_commands() {
           elif [ "$piped" != heredoc ]; then
             piped=1
           fi
-        elif [[ "$segment" == *[![:space:]]* && ! "$segment" =~ $ONLY_OPENS_GROUP ]]; then
+        elif [[ "$segment" =~ $ONLY_OPENS_GROUP ]]; then
+          # Only a heredoc still to come needs this. visual-pr-hook would take the
+          # command after a blank line for one that a finished group feeds.
+          [ "$piped" != 1 ] || piped="{"
+        elif [[ "$segment" == *[![:space:]]* ]]; then
           piped=""
         elif [[ "$c" != [$'\n('] ]] && [ "${text:i-2:2}" != "|&" ]; then
           piped=""
