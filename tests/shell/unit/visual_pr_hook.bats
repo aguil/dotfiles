@@ -311,6 +311,12 @@ expect() {
     $'(ls) || (which bash)\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
 }
 
+@test "a shell in a group that another command feeds makes no heredoc a script" {
+  expect silent \
+    $'ls | {\n\nbash\n}\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF' \
+    $'ls | { # run it\n\nbash\n}\ncat > t.md <<\'EOF\'\ngh pr create --draft\nEOF'
+}
+
 @test "PR commands after syntax the parser can't follow still prompt" {
   expect prompt \
     $'(( x = 1 << 2 ))\ngh pr create --draft' \

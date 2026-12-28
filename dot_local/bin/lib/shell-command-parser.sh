@@ -26,8 +26,18 @@ is_shell_command() {
 # and heredoc bodies and comments are dropped, so text that only mentions a PR
 # command does not count.
 SEGMENTS=()
-# For each segment, 1 when a pipe feeds it. visual-pr-hook reads this.
+# For each segment, 1 when a pipe feeds it, or "heredoc" when that pipe may carry
+# the text of a heredoc that was not read as a script.
 SEGMENT_IS_PIPED=()
+# How many heredocs were read as text so far.
+HEREDOC_TEXTS=0
+# The end of a group, loop or condition, with any redirections. A ( ) ends in a )
+# instead, so only its redirections are left.
+COMPOUND_END='^[[:space:]]*([}]|done|fi|esac)([[:space:]<>]|$)'
+ONLY_OPENS_GROUP='^[[:space:]]*[{][[:space:]]*$'
+ONLY_REDIRECTIONS='^[[:space:]]*([0-9]*[<>&].*)?$'
+# Before the ( of a <( ) or >( ), which is an argument of the command around it.
+OPENS_PROCESS='[<>][[:space:]]*$'
 # A heredoc script runs in a child shell, so its cd ends with it.
 SCRIPT_START=$'\001start'
 SCRIPT_END=$'\001end'
@@ -174,6 +184,17 @@ find_arithmetic_end() {
   return 1
 }
 
+# True when a pipe after segment $1 may carry heredoc text that a group, loop or
+# condition prints. $2 says what with such text ended just before it: a "group", or
+# an "argument", which leaves the rest of its command in $1.
+prints_heredoc() {
+  case "$2" in
+    argument) return 0 ;;
+    group) [[ ! "$1" =~ $ONLY_REDIRECTIONS ]] || return 0 ;;
+  esac
+  [ "$HEREDOC_TEXTS" -gt 0 ] && [[ "$1" =~ $COMPOUND_END ]]
+}
+
 add_segment() {
   SEGMENTS+=("$1")
   SEGMENT_IS_PIPED+=("${2:-}")
@@ -182,6 +203,11 @@ add_segment() {
 split_commands() {
   local text="$1" i=0 c quote="${2:-}" segment="" rest length end
   local heredoc_is_script="" arithmetic_end=0 piped=""
+  # For each open (, the value of HEREDOC_TEXTS when it opened, innermost first, or 0
+  # when its command already carried heredoc text. A < marks a <( ) or >( ). The ) of
+  # a case pattern takes one too many, which leaves an older, lower count, or none.
+  # Both only make a ( ) count as having heredoc text.
+  local opened="" closed_heredoc=""
   # The heredocs opened on this line, one per line: "quoted" or "plain", a space,
   # and the delimiter.
   local heredocs="" heredoc
@@ -262,16 +288,44 @@ split_commands() {
         if [ "$c$rest" = "((" ] && find_arithmetic_end "$text" "$i"; then
           arithmetic_end="$AFTER_ARITHMETIC"
         fi
-        add_segment "$segment" "$piped"
-        # A command can follow its pipe on a later line or in a ( ). || is not a
-        # pipe.
+        add_segment "$segment" "${piped#\{}"
+        if [ "$c" = "(" ]; then
+          rest="$HEREDOC_TEXTS"
+          # What a pipe carries into a ( ) can come out of it again.
+          [ "$piped" != heredoc ] || rest=0
+          if [[ "$segment" =~ $OPENS_PROCESS ]]; then
+            ! prints_heredoc "$segment" "$closed_heredoc" || rest=0
+            rest="<$rest"
+          fi
+          opened="$rest $opened"
+        fi
+        # A command can follow its pipe on a later line, in a ( ) or in a { }. || is
+        # not a pipe.
         if [ "$c" = "|" ]; then
-          piped=1
-          [ "$rest" != "|" ] && [ "${text:i-2:2}" != "||" ] || piped=""
+          if [ "$rest" = "|" ] || [ "${text:i-2:2}" = "||" ]; then
+            piped=""
+          elif prints_heredoc "$segment" "$closed_heredoc"; then
+            piped=heredoc
+          elif [ "$piped" != heredoc ]; then
+            piped=1
+          fi
+        elif [[ "$segment" =~ $ONLY_OPENS_GROUP ]]; then
+          # Only a heredoc still to come needs this. visual-pr-hook would take the
+          # command after a blank line for one that a finished group feeds.
+          [ "$piped" != 1 ] || piped="{"
         elif [[ "$segment" == *[![:space:]]* ]]; then
           piped=""
         elif [[ "$c" != [$'\n('] ]] && [ "${text:i-2:2}" != "|&" ]; then
           piped=""
+        fi
+        closed_heredoc=""
+        if [ "$c" = ")" ]; then
+          rest="${opened%% *}"
+          opened="${opened#* }"
+          if [ "${rest#<}" = "" ] || [ "${rest#<}" -lt "$HEREDOC_TEXTS" ]; then
+            closed_heredoc=group
+            [ "$rest" = "${rest#<}" ] || closed_heredoc=argument
+          fi
         fi
         # The shell can be the heredoc's owner or a later command in the pipe.
         if [ -n "$heredocs" ] && is_shell_command "$segment"; then
@@ -286,6 +340,10 @@ split_commands() {
             add_segment "$SCRIPT_START"
             split_commands "${text:i:end-i}"
             add_segment "$SCRIPT_END"
+          else
+            HEREDOC_TEXTS=$((HEREDOC_TEXTS + 1))
+            # The line ended in a pipe, so the command after the body reads it.
+            [ -z "$piped" ] || piped=heredoc
           fi
           if [ "${heredoc%% *}" = plain ]; then
             rest="${text:i:end-i}"

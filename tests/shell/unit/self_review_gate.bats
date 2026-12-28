@@ -580,6 +580,116 @@ reason() {
   [ -z "$output" ]
 }
 
+# expect_heredoc_ask <command...> checks that each one asks about its heredoc,
+# even with a clean review, because the gate can't tell what the shell will run.
+expect_heredoc_ask() {
+  local command
+  add_run r1 7 "$HEAD_SHA" 0 passed
+  for command in "$@"; do
+    gate "$command"
+    [ "$(decision)" = "ask" ]
+    [[ "$(reason)" == *"pipes a heredoc"* ]]
+  done
+}
+
+@test "a heredoc in a group, loop or condition piped to a shell asks the operator" {
+  local text=$'cat <<\'EOF\'\ngh pr ready 7\nEOF\n'
+  expect_heredoc_ask \
+    "{ ${text}} | bash" \
+    "{ ${text}}|/bin/sh" \
+    "( ${text}) | bash" \
+    "(${text})|bash" \
+    "for i in 1; do ${text}done | bash" \
+    "while read -r x; do ${text}done <f | bash" \
+    "while read -r x; do ${text}done < <(ls) | bash" \
+    "if true; then ${text}fi | bash" \
+    "case x in x) ${text};; esac | bash" \
+    "{ (${text}) } | bash" \
+    "(${text}(ls)) | bash" \
+    "(case x in x) ${text};; esac) | bash" \
+    "(case x in x) ${text}(ls);; esac) | bash" \
+    "(echo \"\$(${text})\") | bash" \
+    "cat <(${text}) | bash" \
+    "cat <(${text}) f | bash" \
+    $'{ cat <<EOF\ngh pr create --title x\nEOF\n} | bash' \
+    $'{ cat <<"EOF"\ngh pr -R owner/repo ready 7\nEOF\n} | bash'
+}
+
+@test "any pipe from a group to a shell asks about its heredoc" {
+  local text=$'cat <<\'EOF\'\ngh pr ready 7\nEOF\n'
+  expect_heredoc_ask \
+    "{ ${text}} |& bash" \
+    "{ ${text}} "$'\\\n| bash' \
+    "{ ${text}} |"$'\nbash' \
+    "{ ${text}} | # run it"$'\n\nbash' \
+    "{ ${text}} | (bash)" \
+    "{ ${text}} | { bash; }" \
+    "{ ${text}} | {"$'\nbash\n}' \
+    "{ ${text}} | { (bash); }" \
+    "{ ${text}} | ( { # run it"$'\n\nbash\n} )' \
+    "{ ${text}} | bash -s -- x" \
+    "{ ${text}} | sudo bash -o pipefail" \
+    "{ ${text}} | tee f | bash" \
+    "{ ${text}} |& tee f |& bash" \
+    "{ ${text}} | (cat) | bash" \
+    "{ ${text}} | (true; cat) | bash" \
+    "{ ${text}} | tee >(cat) | bash" \
+    "{ ${text}} | tee >(cat) >(cat) f | bash" \
+    "{ ${text}} 2> >(cat) >&2 | bash" \
+    "{ ${text}} 2>/dev/null | bash" \
+    "(${text}) 2>&1 | bash" \
+    "(${text}) 2> >(cat) | bash" \
+    "x=\$({ ${text}} | bash)" \
+    "bash <<'OUTER'"$'\n'"{ ${text}} | bash"$'\nOUTER'
+}
+
+@test "a heredoc whose opening line ends in a pipe to a shell asks the operator" {
+  expect_heredoc_ask \
+    $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\nbash' \
+    $'cat <<EOF |\ngh pr ready 7\nEOF\nbash' \
+    $'cat <<\'EOF\' |&\ngh pr ready 7\nEOF\nbash' \
+    $'cat <<\'EOF\' | # run it\ngh pr ready 7\nEOF\n\n  bash -s' \
+    $'cat <<\'EOF\' | tee f |\ngh pr ready 7\nEOF\nbash' \
+    $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\ntee f | bash' \
+    $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\n(bash)' \
+    $'cat <<\'EOF\' | {\ngh pr ready 7\nEOF\nbash\n}' \
+    $'cat <<\'EOF\' | (\ngh pr ready 7\nEOF\nbash\n)' \
+    $'cat <<\'A\' 3<<\'B\' |\ngh pr ready 7\nA\ntext\nB\nbash'
+}
+
+@test "heredoc text that no pipe carries to a shell passes" {
+  local text=$'cat > a.md <<\'EOF\'\ngh pr ready 7\nEOF\n' command
+  for command in \
+    "${text}curl x | bash" \
+    "${text}curl x |& bash" \
+    "${text}curl x |"$'\nbash' \
+    "${text}curl x | tee f | bash" \
+    "${text}cat <(curl x) | bash" \
+    "${text}sort < <(ls) | bash" \
+    "${text}ls | tee >(cat) | bash" \
+    "${text}ls | tee >(cat) f | bash" \
+    "${text}case x in x) curl x | bash;; esac" \
+    "${text}(ls) | bash" \
+    "${text}(ls) 2>&1 | bash" \
+    "${text}cd x && command -v bash" \
+    "${text}(ls) || which bash" \
+    "${text}(ls) || (which bash)" \
+    "${text}{ ls; } && bash x.sh" \
+    "${text}{ ls; } || bash x.sh" \
+    "${text}(ls) | tee f; bash x.sh" \
+    "${text}(ls) | tee f"$'\nbash x.sh' \
+    "(ls) | bash"$'\n'"${text}" \
+    "{ ls; } | bash"$'\n'"${text}" \
+    "{ ${text}} | tail -5" \
+    "{ ${text}}"$'\nbash x.sh' \
+    $'cat <<\'EOF\' |\ngh pr ready 7\nEOF\ntail -5' \
+    $'{ cat <<\'EOF\'\necho create a pr\nEOF\n} | bash; gh pr view 7'; do
+    gate "$command"
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
+  done
+}
+
 @test "a non-draft create is denied" {
   local command
   for command in \
