@@ -221,12 +221,15 @@ skip_repo_flags() {
   done
 }
 
-# In the whole command, without its quotes and continuations. gh accepts the repo
-# flag between pr and the subcommand.
-pr_command='(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?pr([[:space:]]+(-R|--repo)[=[:space:]]*[^[:space:]]+)*[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
+# These two are for the whole command, without its quotes and continuations. gh
+# accepts the repo flag between pr and the subcommand.
+pr_subcommand='pr([[:space:]]+(-R|--repo)[=[:space:]]*[^[:space:]]+)*[[:space:]]+(ready|create|new)([^[:alnum:]_-]|$)'
+pr_command="(^|[^[:alnum:]_-])gh[[:space:]](.*[[:space:]])?${pr_subcommand}"
 
 # Whitespace in quoted text arrives here as underscores.
-shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr(_+(-R|--repo).*)?_+(ready|create|new)([^[:alnum:]]|$)'
+shell_string_pr_command='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(ready|create|new)([^[:alnum:]]|$)'
+# The underscores hide where a repo name ends, so the whole command settles it.
+shell_string_repo_flag='(^|[^[:alnum:]])gh[_[:space:]].*pr_+(-R|--repo)'
 
 check_segment() {
   local words=() index=0 count repo="" subcommand word draft="" skip="" selectors=() selector
@@ -264,7 +267,8 @@ check_segment() {
       *) continue ;;
     esac
     while [ "$index" -lt "$count" ]; do
-      if [[ "${words[index]}" =~ $shell_string_pr_command ]]; then
+      if [[ "${words[index]}" =~ $shell_string_pr_command ]] ||
+        [[ "${words[index]}" =~ $shell_string_repo_flag && "$fast_path_text" =~ $pr_subcommand ]]; then
         record ask "This shell string may run a PR command, which the self-review gate can't check."
         return 0
       fi

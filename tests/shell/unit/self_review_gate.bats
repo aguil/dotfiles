@@ -714,14 +714,20 @@ CMD
   for command in \
     "bash -c 'gh pr -R owner/my_repo ready 7'" \
     "sh -c 'gh pr -Rowner/repo ready 7'" \
+    $'bash -c $\'true\\ngh pr -R owner/my_repo ready 7\'' \
     "eval 'gh pr --repo=owner/repo create --title x'"; do
     gate "$command"
     [ "$(decision)" = "ask" ]
     [[ "$(reason)" == *"shell string"* ]]
   done
 
-  gate "bash -c 'gh pr -R owner/repo view 7'"
-  [ -z "$output" ]
+  for command in \
+    "bash -c 'gh pr -R owner/repo view 7'" \
+    "bash -c 'gh pr -R owner/repo list --label ready'" \
+    "bash -c 'gh pr --repo owner/repo view 7; echo ready'"; do
+    gate "$command"
+    [ -z "$output" ]
+  done
 }
 
 @test "shell strings without a PR command pass" {
