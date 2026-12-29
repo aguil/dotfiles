@@ -3,6 +3,11 @@
 This repository stores personal shell/editor/tooling config and Windows setup
 assets.
 
+## New Mac
+
+`docs/new-mac.md` covers moving to a new Mac: chezmoi for the dotfiles, then
+`mise bootstrap` for packages, apps and macOS settings.
+
 ## Windows JJ configuration
 
 Jujutsu user identity (name, email, and scoped overrides) is configured in two
@@ -88,7 +93,7 @@ match that terminal baseline.
 **Claude desktop app:** its Terminal panel ignores Ghostty and uses the app's
 own **Settings > "Code font"**. Set it to `MesloLGM Nerd Font` by hand on each
 machine (chezmoi cannot manage it; the app keeps it in Chromium Local Storage).
-The `Brewfile` installs the font (`font-meslo-lg-nerd-font`).
+`mise bootstrap` installs the font (`font-meslo-lg-nerd-font`).
 
 ## Prompt snippets
 
