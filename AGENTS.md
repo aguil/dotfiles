@@ -41,8 +41,8 @@ move the operator's working copy.
   - give `agents code-review` a pr with `--pr <n>`. without it, the reviewers
     are told to use jj, which fails there.
 - to isolate work, run `jj workspace add ../<name>` from the repo root. use a
-  **sibling** directory. whether the workspace has a `.git` depends on how it was
-  made:
+  **sibling** directory. whether the workspace has a `.git` depends on how it
+  was made:
   - since jj 0.46, `jj workspace add` in a colocated repo also makes a git
     worktree there, so `git` and `gh` work in it. still use **jj** for changes.
     `jj workspace forget` removes the git worktree again.
