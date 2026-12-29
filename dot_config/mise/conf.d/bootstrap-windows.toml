@@ -1,0 +1,46 @@
+# Windows apps applied by `mise bootstrap`. Trimmed from
+# windows/backup/winget-packages.json: runtimes that installers bring in, apps
+# built into Windows, mise itself, and tools that mise manages (neovim) are left
+# out.
+
+[bootstrap.packages]
+# Command line and terminal
+"winget:Git.Git" = "latest"
+"winget:GitHub.cli" = "latest"
+"winget:dandavison.delta" = "latest"
+"winget:JanDeDobbeleer.OhMyPosh" = "latest"
+"winget:Anomaly.OpenCode" = "latest"
+"winget:Microsoft.WindowsTerminal" = "latest"
+"winget:Microsoft.WSL" = "latest"
+"winget:Canonical.Ubuntu" = "latest"
+
+# Window management and input
+"winget:AutoHotkey.AutoHotkey" = "latest"
+"winget:LGUG2Z.komorebi" = "latest"
+"winget:LGUG2Z.whkd" = "latest"
+"winget:Logitech.OptionsPlus" = "latest"
+"winget:Microsoft.PowerToys" = "latest"
+"winget:Symless.Synergy" = "latest"
+
+# Development
+"winget:Anaconda.Anaconda3" = "latest"
+"winget:Microsoft.VisualStudioCode" = "latest"
+"winget:Perforce.P4V" = "latest"
+"winget:WiresharkFoundation.Wireshark" = "latest"
+
+# Apps
+"winget:Adobe.Acrobat.Reader.64-bit" = "latest"
+"winget:AirDroid.AirDroid" = "latest"
+"winget:Amazon.Kindle" = "latest"
+"winget:Avanquest.SodaPDFDesktop" = "latest"
+"winget:Brave.Brave" = "latest"
+"winget:calibre.calibre" = "latest"
+"winget:Discord.Discord" = "latest"
+"winget:GIMP.GIMP.3" = "latest"
+"winget:Google.Chrome.EXE" = "latest"
+"winget:Microsoft.Teams" = "latest"
+"winget:NordSecurity.NordVPN" = "latest"
+"winget:PaprikaApp.Paprika.3" = "latest"
+"winget:reMarkable.reMarkableCompanionApp" = "latest"
+"winget:Samsung.DeX" = "latest"
+"winget:Zoom.Zoom.EXE" = "latest"

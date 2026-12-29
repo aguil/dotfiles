@@ -58,3 +58,11 @@ komorebi.json
 .config/karabiner/
 Library/
 {{- end }}
+
+{{- if ne .chezmoi.os "linux" }}
+.config/mise/conf.d/bootstrap-linux.toml
+{{- end }}
+
+{{- if ne .chezmoi.os "windows" }}
+.config/mise/conf.d/bootstrap-windows.toml
+{{- end }}

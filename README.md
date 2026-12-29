@@ -3,10 +3,11 @@
 This repository stores personal shell/editor/tooling config and Windows setup
 assets.
 
-## New Mac
+## New machine
 
 `docs/new-mac.md` covers moving to a new Mac: chezmoi for the dotfiles, then
 `mise bootstrap` for packages, apps and macOS settings.
+`docs/new-linux-windows.md` covers Ubuntu, WSL and Windows.
 
 ## Windows JJ configuration
 
