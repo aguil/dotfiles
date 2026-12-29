@@ -32,6 +32,14 @@ working copy.
 
 - in any worktree, run `jj workspace root` before any other jj command. if it
   names a different checkout, stop.
+- if jj fails with `this-is-a-git-worktree-so-use-git-here-not-jj`, you are in a
+  git worktree and its `.jj/` is only a guard, put there to keep jj off the
+  original checkout. in that worktree, work with **git** on its branch, and
+  leave `.jj/` alone. everywhere else in a jj repo, still use jj.
+  - `git clean -x`, `git clean -X` and `git stash -a` delete the guard. after
+    one of them, run `jj workspace root` again before any other jj command.
+  - give `agents code-review` a pr with `--pr <n>`. without it, the reviewers
+    are told to use jj, which fails there.
 - to isolate work, run `jj workspace add ../<name>` from the repo root. use a
   **sibling** directory: a workspace has no `.git`, so `git` run in one nested
   inside the repo acts on the original checkout. for the same reason `git` does

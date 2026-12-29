@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 
 # dot_claude/hooks/executable_agent-worktree.sh makes and deletes the worktrees
-# Claude Code asks for. It deletes directories, so every test works on
+# Claude Code asks for, and guards the git worktrees it did not make. It deletes directories, so every test works on
 # throwaway repositories under $ROOT, and the hook only ever runs through
 # `hook`, which refuses a path outside it. The jj tests need a real jj, which
 # CI does not have; the git-only ones run everywhere.
@@ -43,8 +43,8 @@ in_sandbox() {
   case "$1" in "$ROOT"/?*) ;; *) return 1 ;; esac
 }
 
-# hook create NAME CWD | hook remove PATH [CWD]: run the hook as Claude Code
-# does. Sets STATUS; output goes to $OUT and $ERR.
+# hook create NAME CWD | hook remove PATH [CWD] | hook guard CWD: run the hook
+# as Claude Code does. Sets STATUS; output goes to $OUT and $ERR.
 hook() {
   local input where
   case "$1" in
@@ -59,6 +59,10 @@ hook() {
         exit 99
       }
       input="$(jq -n --arg p "$2" --arg c "$where" '{hook_event_name: "WorktreeRemove", worktree_path: $p, cwd: $c}')"
+      ;;
+    guard)
+      where="$2"
+      input="$(jq -n --arg c "$2" '{hook_event_name: "SessionStart", source: "startup", cwd: $c}')"
       ;;
   esac
   in_sandbox "$where" || {
@@ -1071,4 +1075,378 @@ TOML
     [ "$STATUS" -eq 0 ]
     [ ! -e "$place" ]
   done
+}
+
+# --- the guard ----------------------------------------------------------------
+
+GUARD_TEXT=this-is-a-git-worktree-so-use-git-here-not-jj
+
+# Make the directory $1 a jj repository around whatever is in it. Without jj,
+# an empty one will do: neither the guard nor a git-only repository runs jj.
+make_jj_outside() {
+  mkdir -p "$1"
+  if [ -n "$REAL_JJ" ]; then
+    (cd "$1" && jj git init --colocate) >/dev/null 2>&1
+  else
+    mkdir -p "$1/.jj/repo"
+  fi
+}
+
+# Make the git-only repository $REPO inside a jj one.
+make_git_repo_inside_jj() {
+  make_jj_outside "$ROOT/work"
+  make_git_repo "$REPO"
+}
+
+# Run the guard hook as a session that starts in $1. It must say nothing.
+guard_from() {
+  hook guard "$1"
+  [ "$STATUS" -eq 0 ]
+  [ ! -s "$OUT" ]
+  [ ! -s "$ERR" ]
+}
+
+is_guard() {
+  [ "$(cat "$1/.jj/repo")" = "$GUARD_TEXT" ]
+}
+
+# Every .jj below $ROOT/work, with the size and time of what is in it.
+jj_dirs() {
+  (cd "$ROOT/work" && find . -path '*/.jj*' -prune -exec ls -ldn {} + -exec ls -lnR {} +)
+}
+
+# The guard hook, started in $1, writes nothing anywhere.
+writes_no_guard() {
+  local before
+  before="$(jj_dirs)"
+  guard_from "$1"
+  [ "$(jj_dirs)" = "$before" ]
+}
+
+# jj run in $1 fails with the guard's text, whatever the command.
+jj_is_stopped() {
+  local command
+  for command in new st "workspace root" "log" "describe -m x" "git fetch" "op log"; do
+    # shellcheck disable=SC2086 # split into arguments on purpose
+    if (cd "$1" && jj $command) >"$ROOT/jj-out" 2>&1; then
+      echo "jj $command worked in $1"
+      return 1
+    fi
+    grep -Fq "$GUARD_TEXT" "$ROOT/jj-out"
+  done
+}
+
+@test "guard stops jj in a git worktree" {
+  make_jj_repo "$REPO"
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  # Without the guard, jj there moves @ in the original checkout.
+  at="$(change_at "$REPO" @)"
+  (cd "$tree" && jj new) >/dev/null 2>&1
+  [ "$(change_at "$REPO" @)" != "$at" ]
+
+  at="$(change_at "$REPO" @)"
+  ops="$(peek "$REPO" op log --no-graph -T 'id ++ "\n"')"
+  guard_from "$tree"
+  mkdir "$tree/new"
+  for dir in "$tree" "$tree/docs" "$tree/new"; do
+    jj_is_stopped "$dir"
+  done
+  [ "$(change_at "$REPO" @)" = "$at" ]
+  [ "$(peek "$REPO" op log --no-graph -T 'id ++ "\n"')" = "$ops" ]
+
+  # The next start finds it there. After git deletes it, it comes back.
+  writes_no_guard "$tree"
+  git -C "$tree" clean -qfdx
+  [ ! -e "$tree/.jj" ]
+  guard_from "$tree"
+  jj_is_stopped "$tree"
+}
+
+@test "guard stops jj when the session starts in a subfolder" {
+  make_jj_repo "$REPO"
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  at="$(change_at "$REPO" @)"
+  guard_from "$tree/docs"
+  is_guard "$tree"
+  [ ! -e "$tree/docs/.jj" ]
+  jj_is_stopped "$tree"
+  jj_is_stopped "$tree/docs"
+  [ "$(change_at "$REPO" @)" = "$at" ]
+}
+
+@test "guard stops jj when the session starts in a repository inside the worktree" {
+  make_jj_repo "$REPO"
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  make_git_repo "$tree/inner"
+  git -C "$tree" worktree add -q "$tree/deeper" -b deeper
+  guard_from "$tree/inner/docs"
+  is_guard "$tree"
+  [ ! -e "$tree/inner/.jj" ]
+  jj_is_stopped "$tree"
+  jj_is_stopped "$tree/inner"
+  # A worktree inside a guarded one gets a guard of its own.
+  guard_from "$tree/deeper"
+  is_guard "$tree/deeper"
+}
+
+@test "guard stops jj in a worktree of a git-only repository inside a jj one" {
+  need_jj
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  at="$(change_at "$ROOT/work" @)"
+  guard_from "$tree"
+  jj_is_stopped "$tree"
+  [ "$(change_at "$ROOT/work" @)" = "$at" ]
+}
+
+@test "guard finds a worktree that names its repository by a relative path" {
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  echo 'gitdir: ../../../.git/worktrees/a' >"$tree/.git"
+  git -C "$tree" status >/dev/null
+  guard_from "$tree"
+  is_guard "$tree"
+}
+
+@test "git does not see the guard" {
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  guard_from "$tree"
+  is_guard "$tree"
+  [ -z "$(git -C "$tree" status --porcelain --untracked-files=all)" ]
+  echo new >"$tree/new.txt"
+  [ "$(git -C "$tree" status --porcelain --untracked-files=all)" = "?? new.txt" ]
+  git -C "$tree" add -A
+  git -C "$tree" commit -qm new
+  [ "$(git -C "$tree" show --name-only --format= HEAD)" = new.txt ]
+  # A plain stash of new files leaves it alone.
+  echo more >"$tree/more.txt"
+  git -C "$tree" stash -qu
+  is_guard "$tree"
+  git -C "$REPO" worktree remove "$tree"
+  [ ! -e "$tree" ]
+}
+
+@test "guard leaves other directories alone: the original checkout" {
+  make_jj_repo "$REPO"
+  writes_no_guard "$REPO"
+  writes_no_guard "$REPO/docs"
+  # A git-only one inside a jj repository is no linked worktree either.
+  make_git_repo "$REPO/vendor/inner"
+  writes_no_guard "$REPO/vendor/inner"
+}
+
+@test "guard leaves other directories alone: a jj workspace" {
+  make_jj_repo "$REPO"
+  jj -R "$REPO" workspace add "$REPO/inside" >/dev/null 2>&1
+  jj -R "$REPO" workspace add "$ROOT/work/beside" >/dev/null 2>&1
+  writes_no_guard "$REPO/inside"
+  writes_no_guard "$ROOT/work/beside/docs"
+  [ "$(cd "$REPO/inside" && jj workspace root)" = "$REPO/inside" ]
+}
+
+@test "guard leaves other directories alone: a submodule" {
+  make_git_repo "$ROOT/lib"
+  make_git_repo_inside_jj
+  git -C "$REPO" -c protocol.file.allow=always submodule --quiet add "$ROOT/lib" lib
+  git -C "$REPO" commit -qm 'add lib'
+  [ -f "$REPO/lib/.git" ]
+  writes_no_guard "$REPO/lib"
+  # In a worktree, the guard goes to the worktree and not the submodule.
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  git -C "$tree" -c protocol.file.allow=always submodule --quiet update --init
+  [ -f "$tree/lib/.git" ]
+  guard_from "$tree/lib"
+  is_guard "$tree"
+  [ ! -e "$tree/lib/.jj" ]
+}
+
+@test "guard leaves other directories alone: a git worktree outside a jj repository" {
+  make_git_repo "$REPO"
+  git -C "$REPO" worktree add -q "$REPO/.claude/worktrees/a" -b a
+  writes_no_guard "$REPO/.claude/worktrees/a"
+  # Linked from a jj repository, but beside it, where jj finds nothing.
+  make_jj_outside "$REPO"
+  git -C "$REPO" worktree add -q "$ROOT/work/beside" -b beside
+  writes_no_guard "$ROOT/work/beside"
+}
+
+@test "guard leaves other directories alone: a directory with its own .jj" {
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  mkdir "$tree/.jj"
+  echo mine >"$tree/.jj/repo"
+  writes_no_guard "$tree"
+  [ "$(cat "$tree/.jj/repo")" = mine ]
+  rm "$tree/.jj/repo"
+  writes_no_guard "$tree"
+}
+
+@test "guard leaves other directories alone: outside any repository" {
+  mkdir -p "$ROOT/work/plain/sub"
+  writes_no_guard "$ROOT/work/plain/sub"
+  [ "$(find "$ROOT/work")" = "$ROOT/work
+$ROOT/work/plain
+$ROOT/work/plain/sub" ]
+}
+
+@test "guard hook succeeds outside a repository" {
+  mkdir "$ROOT/work/plain"
+  guard_from "$ROOT/work/plain"
+  # Nor does input it cannot use stop a session.
+  for input in '' 'not json' '[]' '{}' '{"cwd":7}' '{"cwd":"/nonexistent/dir"}' '{"cwd":"/"}'; do
+    (cd "$ROOT/work/plain" && bash "$HOOK" guard) <<<"$input" >"$OUT" 2>"$ERR"
+    [ ! -s "$OUT" ]
+    [ ! -s "$ERR" ]
+  done
+}
+
+@test "guard works from its own directory when jq is missing" {
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+  # Not even git: only what the hook cannot do without.
+  mkdir "$ROOT/few"
+  for tool in bash cat mkdir rm rmdir; do
+    ln -s "$(command -v "$tool")" "$ROOT/few/$tool"
+  done
+  if PATH=/opt/homebrew/bin:/usr/local/bin command -v jq >/dev/null; then
+    skip "jq is installed in a place the hook always looks"
+  fi
+  (cd "$tree/docs" && PATH="$ROOT/few" "$ROOT/few/bash" "$HOOK" guard) <<<'{}' >"$OUT" 2>"$ERR"
+  [ ! -s "$OUT" ]
+  is_guard "$tree"
+}
+
+@test "guard hook warns when it cannot write" {
+  make_git_repo_inside_jj
+  tree="$REPO/.claude/worktrees/a"
+  git -C "$REPO" worktree add -q "$tree" -b a
+
+  # jj climbs past a .jj that is a file, and mkdir cannot replace it.
+  echo mine >"$tree/.jj"
+  hook guard "$tree/docs"
+  [ "$STATUS" -eq 0 ]
+  grep -Fq "$tree is a git worktree" "$OUT"
+  grep -Fq "act on the original checkout, $ROOT/work" "$OUT"
+  [ "$(cat "$tree/.jj")" = mine ]
+  rm "$tree/.jj"
+
+  # The directory can be made, but not the file that stops jj.
+  cat >"$ROOT/bin/mkdir" <<SH
+#!/usr/bin/env bash
+$(command -v mkdir) "\$@" && ln -s /nonexistent/file "\${@: -1}/repo"
+SH
+  chmod +x "$ROOT/bin/mkdir"
+  hook guard "$tree"
+  [ "$STATUS" -eq 0 ]
+  grep -Fq "act on the original checkout, $ROOT/work" "$OUT"
+  # No half guard stays, so the next start tries again.
+  [ ! -e "$tree/.jj" ]
+  rm "$ROOT/bin/mkdir"
+  guard_from "$tree"
+  is_guard "$tree"
+}
+
+@test "create from a guarded git worktree goes beside the original" {
+  make_jj_repo "$REPO"
+  add_remote "$REPO"
+  jj -R "$REPO" st >/dev/null 2>&1
+  tree="$REPO/.claude/worktrees/old"
+  git -C "$REPO" worktree add -q "$tree" -b old
+  guard_from "$tree"
+  is_guard "$tree"
+  at="$(change_at "$REPO" @)"
+  hook create a "$tree/docs"
+  [ "$STATUS" -eq 0 ]
+  [ "$(cat "$OUT")" = "$REPO.worktrees/a" ]
+  [ "$(cd "$REPO.worktrees/a" && jj workspace root)" = "$REPO.worktrees/a" ]
+  [ "$(commit_at "$REPO.worktrees/a" @-)" = "$(git -C "$REPO" rev-parse origin/main)" ]
+  [ "$(change_at "$REPO" @)" = "$at" ]
+  is_guard "$tree"
+}
+
+@test "git-only create works from a guarded worktree" {
+  make_git_repo_inside_jj
+  hook create a "$REPO"
+  [ "$STATUS" -eq 0 ]
+  first="$(last_line)"
+  guard_from "$first"
+  is_guard "$first"
+  commit_file "$first" more.txt
+  hook create b "$first/docs"
+  [ "$STATUS" -eq 0 ]
+  [ "$(cat "$OUT")" = "$REPO/.claude/worktrees/b" ]
+  [ "$(git -C "$(last_line)" branch --show-current)" = worktree-b ]
+  [ "$(git -C "$(last_line)" rev-parse HEAD)" = "$(git -C "$first" rev-parse HEAD)" ]
+  # A guarded one is still opened again by its name.
+  hook create a "$REPO"
+  [ "$STATUS" -eq 0 ]
+  [ "$(last_line)" = "$first" ]
+}
+
+@test "git-only remove deletes a clean guarded worktree" {
+  make_git_repo_inside_jj
+  hook create a "$REPO"
+  place="$(last_line)"
+  guard_from "$place"
+  is_guard "$place"
+  hook remove "$place"
+  [ "$STATUS" -eq 0 ]
+  [ ! -e "$place" ]
+  [ "$(git -C "$REPO" worktree list | wc -l)" -eq 1 ]
+  run git -C "$REPO" show-ref --verify --quiet refs/heads/worktree-a
+  [ "$status" -ne 0 ]
+}
+
+@test "git-only remove keeps unsaved work in a guarded worktree" {
+  make_git_repo_inside_jj
+  hook create a "$REPO"
+  place="$(last_line)"
+  guard_from "$place"
+  is_guard "$place"
+  echo new >"$place/new.txt"
+  refuses_to_remove "$place"
+  said new.txt
+  rm "$place/new.txt"
+  git -C "$place" checkout -q --detach
+  commit_file "$place" lost.txt
+  refuses_to_remove "$place"
+  said "$(git -C "$place" rev-parse HEAD)"
+  is_guard "$place"
+}
+
+@test "a broken jj workspace is not taken for a guard" {
+  make_jj_repo "$REPO"
+  hook create a "$REPO"
+  place="$(last_line)"
+  for text in ../../gone/.jj/repo "$GUARD_TEXT"; do
+    printf '%s' "$text" >"$place/.jj/repo"
+    refuses_to_remove "$place"
+    said "cannot find the repository"
+    refuses_to_create b "$place"
+    said "cannot find the repository"
+  done
+
+  # In a linked git worktree, only the guard's own text makes a guard.
+  git -C "$REPO" worktree add -q "$ROOT/work/tree" -b tree
+  mkdir "$ROOT/work/tree/.jj"
+  printf '%s' ../../gone/.jj/repo >"$ROOT/work/tree/.jj/repo"
+  refuses_to_create b "$ROOT/work/tree"
+  said "cannot find the repository"
+
+  # Nor is it a guard in a checkout that is not a linked git worktree.
+  make_git_repo "$ROOT/work/plain"
+  mkdir "$ROOT/work/plain/.jj"
+  printf '%s' "$GUARD_TEXT" >"$ROOT/work/plain/.jj/repo"
+  refuses_to_create b "$ROOT/work/plain"
+  said "cannot find the repository"
 }

@@ -35,12 +35,15 @@ Output is re-serialized, so object keys come out sorted.
       (list "Stop" "" (printf "%s/.claude/hooks/context-threshold-stop.sh" $home))
       (list "PostToolUse" "Bash" (printf "%s/.local/bin/visual-pr-hook claude" $home))
       (list "PreToolUse" "Bash" (printf "%s/.local/bin/self-review-gate claude" $home)) -}}
-{{- /* Not on Windows: these are bash scripts, and a WorktreeCreate hook that
-       cannot start stops every worktree. */ -}}
+{{- /* Not on Windows: this is a bash script, and a WorktreeCreate hook that
+       cannot start stops every worktree. The guard has no matcher, so it runs
+       however a session starts, and must never be async: it has to be done
+       before the session's first command. */ -}}
 {{- if ne .chezmoi.os "windows" -}}
 {{-   $owned = concat $owned (list
         (list "WorktreeCreate" "" (printf "%s/.claude/hooks/agent-worktree.sh create" $home))
-        (list "WorktreeRemove" "" (printf "%s/.claude/hooks/agent-worktree.sh remove" $home))) -}}
+        (list "WorktreeRemove" "" (printf "%s/.claude/hooks/agent-worktree.sh remove" $home))
+        (list "SessionStart" "" (printf "%s/.claude/hooks/agent-worktree.sh guard" $home))) -}}
 {{- end -}}
 {{- range $owned -}}
 {{-   $event := index . 0 -}}

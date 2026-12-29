@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Claude Code WorktreeCreate and WorktreeRemove hooks.
+# Claude Code WorktreeCreate, WorktreeRemove and SessionStart hooks.
 #
 #   agent-worktree.sh create   {"name", "cwd"} on stdin; prints the directory
 #   agent-worktree.sh remove   {"worktree_path"} on stdin
+#   agent-worktree.sh guard    {"cwd"} on stdin; prints only a warning
 #
 # By default Claude Code makes a git worktree inside the repository. When jj
 # shares that repository, jj commands run in the worktree act on the original
@@ -11,11 +12,17 @@
 #   jj        <original checkout>.worktrees/<name>
 #   git only  <original checkout>/.claude/worktrees/<name>, as Claude Code does
 #
-# Unlike the other hooks here, these fail loudly: a non-zero exit stops Claude
-# Code from making or removing the worktree. Claude Code cannot see unsaved work
-# in a jj workspace, so `remove` is the only thing that protects it. It deletes
-# a directory only from the places above, and only when everything in it that is
-# not ignored is in a commit that stays.
+# Unlike the other hooks here, these two fail loudly: a non-zero exit stops
+# Claude Code from making or removing the worktree. Claude Code cannot see
+# unsaved work in a jj workspace, so `remove` is the only thing that protects
+# it. It deletes a directory only from the places above, and only when
+# everything in it that is not ignored is in a commit that stays.
+#
+# A git worktree can still turn up inside a jj repository: the desktop app does
+# not call `create` for a WSL session, and anyone can run `git worktree add`.
+# `guard` runs when a session starts. In such a worktree it writes a .jj/repo
+# that names nothing, so jj fails there instead of climbing to the repository
+# above. It never stops a session: it always exits 0.
 #
 # Works with the bash 3.2 that macOS ships.
 
@@ -64,6 +71,75 @@ peek_jj() {
 run_git() {
   git -c core.fsmonitor=false -c core.untrackedCache=false \
     -c core.ignoreStat=false -c status.showUntrackedFiles=all "$@"
+}
+
+# --- The guard ----------------------------------------------------------------
+
+# What the guard's .jj/repo holds. jj takes it for a path and fails with
+# "Cannot access <this>", so it is also the message. `create` and `remove` know
+# a guard by it: after a change, they fail on the guards already written.
+GUARD=this-is-a-git-worktree-so-use-git-here-not-jj
+
+# Is $1 the top of a linked git worktree? Only there does .git name a directory
+# that holds a "commondir" file; a submodule's does not. This reads the files
+# rather than asking git, which refuses a repository that another user owns,
+# while jj still climbs out of it.
+is_linked_git_worktree() {
+  local gitdir=""
+  [ -f "$1/.git" ] || return 1
+  { IFS= read -r gitdir <"$1/.git"; } 2>/dev/null || [ -n "$gitdir" ] || return 1
+  case "$gitdir" in
+    'gitdir: /'*) gitdir="${gitdir#gitdir: }" ;;
+    'gitdir: '*) gitdir="$1/${gitdir#gitdir: }" ;;
+    *) return 1 ;;
+  esac
+  [ -f "$gitdir/commondir" ]
+}
+
+# Is the .jj in $1 a guard, and not a jj workspace, broken or not?
+is_guarded() {
+  local text=""
+  [ -f "$1/.jj/repo" ] || return 1
+  { IFS= read -r text <"$1/.jj/repo"; } 2>/dev/null || [ -n "$text" ] || return 1
+  [ "$text" = "$GUARD" ] && is_linked_git_worktree "$1"
+}
+
+# Write the guard in the git worktree $1. jj would otherwise climb to $2.
+write_guard() {
+  if mkdir -- "$1/.jj" 2>/dev/null; then
+    # The ignore file comes first, so that git never sees the guard.
+    if { printf '/*\n' >"$1/.jj/.gitignore" && printf '%s' "$GUARD" >"$1/.jj/repo"; } 2>/dev/null; then
+      return 0
+    fi
+    # Half a guard would stop jj without saying why, and never be finished.
+    rm -f -- "$1/.jj/.gitignore" "$1/.jj/repo" 2>/dev/null
+    rmdir -- "$1/.jj" 2>/dev/null
+  fi
+  # Another session in this worktree can have made it first.
+  [ ! -d "$1/.jj" ] || return 0
+  printf '%s\n' \
+    "Warning: $1 is a git worktree inside a jj repository, and the guard that stops jj there could not be written." \
+    "jj commands run in it act on the original checkout, $2, not on this worktree. Use git here, and do not run jj."
+}
+
+# Guard every git worktree that holds the session's directory and lets jj climb
+# out of it. Go down from the root, so that what is above is already known.
+guard() {
+  local cwd rest dir="" above=""
+  cwd="$(jq -er '.cwd | strings' <<<"$INPUT" 2>/dev/null)" || cwd="$PWD"
+  cwd="$(real_dir "$cwd")" || return 0
+  rest="${cwd#/}/"
+  while :; do
+    # jj stops at a directory; a .jj that is a file does not hold it.
+    if [ -d "$dir/.jj" ]; then
+      above="${dir:-/}"
+    elif [ -n "$above" ] && is_linked_git_worktree "$dir"; then
+      write_guard "$dir" "$above"
+    fi
+    [ -n "${rest%/}" ] || return 0
+    dir="$dir/${rest%%/*}"
+    rest="${rest#*/}"
+  done
 }
 
 # --- Which repository, and which directory is ours ---------------------------
@@ -122,7 +198,7 @@ git_main_worktree() {
 find_repository() {
   local dir="$1"
   while :; do
-    if [ -d "$dir/.jj" ]; then
+    if [ -d "$dir/.jj" ] && ! is_guarded "$dir"; then
       KIND=jj
       CHECKOUT="$dir"
     elif [ -f "$dir/.git" ] ||
@@ -558,7 +634,12 @@ remove() {
 BY_HAND=""
 case "${1:-}" in
   create | remove) ;;
-  *) die "usage: agent-worktree.sh create|remove < hook input" ;;
+  guard)
+    INPUT="$(cat)" || INPUT=""
+    guard || true
+    exit 0
+    ;;
+  *) die "usage: agent-worktree.sh create|remove|guard < hook input" ;;
 esac
 need git
 need jq
