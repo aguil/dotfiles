@@ -109,7 +109,7 @@ describe('custom.plugins.markdown', function()
     asserts.truthy(preview)
     asserts.same({ 'MarkdownPreviewToggle', 'MarkdownPreview', 'MarkdownPreviewStop' }, preview.cmd)
     asserts.same({ 'markdown' }, preview.ft)
-    asserts.equals('cd app && npm install', preview.build)
+    asserts.equals('cd app && npm install && git restore yarn.lock', preview.build)
     asserts.equals('<leader>mp', preview.keys[1][1])
   end)
 

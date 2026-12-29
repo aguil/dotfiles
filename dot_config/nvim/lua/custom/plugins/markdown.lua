@@ -146,7 +146,9 @@ return {
     'iamcco/markdown-preview.nvim',
     cmd = { 'MarkdownPreviewToggle', 'MarkdownPreview', 'MarkdownPreviewStop' },
     ft = { 'markdown' },
-    build = 'cd app && npm install',
+    -- npm rewrites the tracked yarn.lock, and lazy.nvim will not update or
+    -- restore a plugin that has local changes.
+    build = 'cd app && npm install && git restore yarn.lock',
     init = function()
       vim.g.mkdp_filetypes = { 'markdown' }
       vim.g.mkdp_auto_start = 0
