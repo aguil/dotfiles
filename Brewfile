@@ -285,6 +285,10 @@ cask "basictex"
 cask "bruno"
 # Automated testing of webapps for Google Chrome
 cask "chromedriver"
+# Meslo LG patched with Nerd Font glyphs (terminal, oh-my-posh, Neovim icons)
+cask "font-meslo-lg-nerd-font"
+# Symbols-only Nerd Font fallback for glyph coverage
+cask "font-symbols-only-nerd-font"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
 # Terminal emulator that uses platform-native UI and GPU acceleration
