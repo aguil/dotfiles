@@ -26,9 +26,9 @@ co-located repo: use **`jj`** for commits, bookmarks, and history; avoid raw
 
 do not make a git worktree in a jj repo, whether with `git worktree add` or with
 a tool that makes one for you, such as `EnterWorktree` in Claude Code wherever
-this repo's worktree hook is not active. jj does not know about git worktrees,
-so jj commands run in one act on the original checkout and move the operator's
-working copy.
+this repo's worktree hook is not active. jj does not know about a git worktree
+that it did not make, so jj commands run in one act on the original checkout and
+move the operator's working copy.
 
 - in any worktree, run `jj workspace root` before any other jj command. if it
   names a different checkout, stop.
@@ -41,9 +41,15 @@ working copy.
   - give `agents code-review` a pr with `--pr <n>`. without it, the reviewers
     are told to use jj, which fails there.
 - to isolate work, run `jj workspace add ../<name>` from the repo root. use a
-  **sibling** directory: a workspace has no `.git`, so `git` run in one nested
-  inside the repo acts on the original checkout. for the same reason `git` does
-  not work in a sibling one, and `gh` needs `-R <owner/repo>`.
+  **sibling** directory. whether the workspace has a `.git` depends on how it was
+  made:
+  - since jj 0.46, `jj workspace add` in a colocated repo also makes a git
+    worktree there, so `git` and `gh` work in it. still use **jj** for changes.
+    `jj workspace forget` removes the git worktree again.
+  - with `--no-colocate`, with an older jj, or when this repo's worktree hook
+    made it, there is no `.git`. `git` run in one nested inside the repo acts on
+    the original checkout, `git` does not work in a sibling one, and `gh` needs
+    `-R <owner/repo>`.
 - when finished, clean up in this order:
   1. save the work. run `jj st` in the workspace, which records its files in a
      commit. then look for files jj does not record: `jj st` lists some under
