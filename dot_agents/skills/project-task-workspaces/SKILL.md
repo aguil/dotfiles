@@ -35,11 +35,15 @@ unchanged.
    values are `org/repo`.
 2. **Detect VCS mode in each checkout** (this determines every subsequent
    command):
-   - `.jj/repo` present, **no** `.git` → jj workspace → use `jj` exclusively.
-     Never run `git commit`, `git rebase`, `git checkout` here.
-   - `.git` file (not directory) → git worktree → use plain git.
-   - `.jj/` **and** `.git/` → colocated (usually a canonical clone, not a task
-     checkout) → prefer jj.
+   - `.jj/` present → use `jj`, with or without a `.git` beside it. Never run
+     `git commit`, `git rebase`, `git checkout` here. `.jj/repo` is a file in a
+     task checkout and a directory in a canonical clone. Since jj 0.46 a task
+     checkout can also have a `.git` file, because `jj workspace add` makes a
+     git worktree too.
+   - Exception: if jj fails with
+     `this-is-a-git-worktree-so-use-git-here-not-jj`, the `.jj/` is only a guard
+     → use plain git.
+   - `.git` file and **no** `.jj/` → git worktree → use plain git.
 3. **Branch/bookmark name is fixed**: `<type>/<project>/<task-id>`, e.g.
    `feat/my-project/user-applied-filter-awareness`. Use this for
    `jj git push -b …`, `gh pr create --head …`, every time.

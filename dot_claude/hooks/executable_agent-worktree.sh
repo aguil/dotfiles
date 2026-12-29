@@ -347,8 +347,10 @@ create_jj() {
   claim_place "$place"
   MADE_WORKSPACE="$name"
   # jj refuses --ignore-working-copy here, so this also records the files of
-  # the checkout the session is in, as any jj command there does.
-  run_jj -R "$CHECKOUT" workspace add --name "$name" -r "$base" "$place" >&2 ||
+  # the checkout the session is in, as any jj command there does. Since 0.46 jj
+  # also makes a git worktree here when the checkout is colocated. This setting
+  # stops that, and unlike --no-colocate an older jj accepts it.
+  run_jj -R "$CHECKOUT" --config git.colocate=false workspace add --name "$name" -r "$base" "$place" >&2 ||
     die "jj could not make a workspace at $place"
   is_our_workspace "$place" || die "jj made no usable workspace at $place"
 }
@@ -525,7 +527,11 @@ remove_jj() {
   is_our_workspace "$dir" || die "$dir is not a live jj workspace of $ORIGINAL; leaving it alone"
   BY_HAND="To discard what is there, run 'jj workspace forget $WORKSPACE' in $ORIGINAL and delete the directory by hand."
   refuse_mounts "$dir"
-  # A .git beside .jj is a repository made here; jj workspaces have none.
+  # `create` makes no .git, but `jj workspace add` can make a git worktree too.
+  # git may hold work there that jj does not record, such as staged changes.
+  ! is_linked_git_worktree "$dir" ||
+    die "$dir is also a git worktree. Check it for staged changes, run 'jj git colocation disable' in it, and remove it again. $BY_HAND"
+  # Any other .git beside .jj is a repository made here.
   [ ! -e "$dir/.git" ] || die "$dir holds a git repository of its own. $BY_HAND"
 
   gitdir="$(peek_jj -R "$dir" git root)" || die "jj could not find the git directory of $dir. $BY_HAND"

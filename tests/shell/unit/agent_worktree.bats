@@ -193,6 +193,8 @@ fix_jj() {
   [ "$(commit_at "$place" @-)" = "$(git -C "$REPO" rev-parse origin/main)" ]
   [ ! -e "$place/local-only.txt" ]
 
+  # Not a git worktree as well, which jj makes by default since 0.46.
+  [ ! -e "$place/.git" ]
   [ "$(git -C "$REPO" worktree list | wc -l)" -eq 1 ]
   [ ! -e "$REPO/.claude" ]
   [ "$(change_at "$REPO" @)" = "$at" ]
@@ -709,6 +711,27 @@ default" ]
   hook remove "$place"
   [ "$STATUS" -eq 0 ]
   [ ! -e "$place" ]
+}
+
+@test "remove refuses a workspace that is also a git worktree" {
+  make_jj_repo "$REPO"
+  jj workspace add --help | grep -q -- --no-colocate || skip "this jj makes no git worktrees"
+  place="$REPO.worktrees/a"
+  mkdir "$REPO.worktrees"
+  jj -R "$REPO" workspace add --colocate "$place" >/dev/null 2>&1
+  [ -f "$place/.git" ]
+  echo new >"$place/new.txt"
+  at="$(change_at "$place" @)"
+  refuses_to_remove "$place"
+  said "jj git colocation disable"
+
+  # The advice works, and the file jj had not seen is kept.
+  (cd "$place" && jj git colocation disable) >/dev/null 2>&1
+  hook remove "$place"
+  [ "$STATUS" -eq 0 ]
+  [ ! -e "$place" ]
+  [ "$(git -C "$REPO" worktree list | wc -l)" -eq 1 ]
+  [ "$(peek "$REPO" file show -r "$at" 'root:"new.txt"')" = new ]
 }
 
 @test "remove refuses a nested workspace" {
