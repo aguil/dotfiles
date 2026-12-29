@@ -264,6 +264,66 @@ checksum_source = "mise-versions"
 url = "https://github.com/Lifailon/lazyjournal/releases/download/0.8.6/lazyjournal-0.8.6-windows-amd64.exe"
 url_api = "https://api.github.com/repos/Lifailon/lazyjournal/releases/assets/374974887"
 
+[[tools.mole]]
+version = "1.74.0"
+backend = "github:tw93/Mole"
+unsupported_platforms = [
+    "linux-arm64",
+    "linux-arm64-musl",
+    "linux-x64",
+    "linux-x64-baseline",
+    "linux-x64-musl",
+    "linux-x64-musl-baseline",
+    "windows-x64",
+    "windows-x64-baseline",
+]
+
+[tools.mole.options]
+additional_asset_patterns = 'binaries-darwin-{{ arch(x64="amd64") }}.tar.gz'
+version_prefix = "V"
+
+[[tools.mole]]
+version = "1.74.0"
+backend = "github:tw93/Mole"
+
+[tools.mole.options]
+additional_asset_patterns = 'binaries-darwin-{{ arch(x64="amd64") }}.tar.gz'
+url = "https://github.com/tw93/Mole/archive/refs/tags/V{{ version }}.tar.gz"
+version_prefix = "V"
+
+[tools.mole."platforms.macos-arm64"]
+checksum = "sha256:38373477ded5047a05a0a6dd98cbf3c7d45de8f5c768d34e16d5ab961d19cbbe"
+url = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+url_api = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+
+[[tools.mole."platforms.macos-arm64".additional_artifacts]]
+checksum = "sha256:3ac3de93c539c8c194ba7f11182a281df08f971e01c6a5081ef7960a0cae95ca"
+url = "https://github.com/tw93/Mole/releases/download/V1.74.0/binaries-darwin-arm64.tar.gz"
+url_api = "https://api.github.com/repos/tw93/Mole/releases/assets/775833683"
+provenance = "github-attestations"
+
+[tools.mole."platforms.macos-x64"]
+checksum = "sha256:38373477ded5047a05a0a6dd98cbf3c7d45de8f5c768d34e16d5ab961d19cbbe"
+url = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+url_api = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+
+[[tools.mole."platforms.macos-x64".additional_artifacts]]
+checksum = "sha256:de548b62e0da1a2108e44ec12e63303296d160af9a6a0dc44a9ce8deae061237"
+url = "https://github.com/tw93/Mole/releases/download/V1.74.0/binaries-darwin-amd64.tar.gz"
+url_api = "https://api.github.com/repos/tw93/Mole/releases/assets/775833670"
+provenance = "github-attestations"
+
+[tools.mole."platforms.macos-x64-baseline"]
+checksum = "sha256:38373477ded5047a05a0a6dd98cbf3c7d45de8f5c768d34e16d5ab961d19cbbe"
+url = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+url_api = "https://github.com/tw93/Mole/archive/refs/tags/V1.74.0.tar.gz"
+
+[[tools.mole."platforms.macos-x64-baseline".additional_artifacts]]
+checksum = "sha256:de548b62e0da1a2108e44ec12e63303296d160af9a6a0dc44a9ce8deae061237"
+url = "https://github.com/tw93/Mole/releases/download/V1.74.0/binaries-darwin-amd64.tar.gz"
+url_api = "https://api.github.com/repos/tw93/Mole/releases/assets/775833670"
+provenance = "github-attestations"
+
 [[tools.neovim]]
 version = "0.12.6"
 backend = "vfox:mise-plugins/vfox-neovim"
