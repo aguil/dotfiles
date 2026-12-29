@@ -1806,15 +1806,6 @@ require('lazy').setup({
     },
   },
 
-  {
-    'juxt/nvim-allium',
-    event = 'VeryLazy',
-    opts = {},
-    dependencies = {
-      'nvim-treesitter/nvim-treesitter',
-    },
-  },
-
   { -- You can easily change to a different colorscheme.
     -- Change the name of the colorscheme plugin below, and then
     -- change the command in the config to whatever the name of that colorscheme is.

@@ -4,3 +4,6 @@
 
 # Workspace names now come from komorebi.json, matched by monitor serial.
 .config/workspace-reconcile.ps1
+
+# ranger is no longer used; this includes its cloned devicons plugin.
+.config/ranger
