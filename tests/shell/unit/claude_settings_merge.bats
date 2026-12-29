@@ -24,7 +24,7 @@ merge() {
   [ "$status" -eq 0 ]
   [ "$(jq -r '.theme' <<<"$output")" = dark ]
   [ "$(jq -r '[.hooks.SessionStart[].hooks[].command] | join(" ")' <<<"$output")" = \
-    "/opt/work-event.sh /home/test/.claude/hooks/session-start-graphics.sh" ]
+    "/opt/work-event.sh /home/test/.claude/hooks/session-start-graphics.sh /home/test/.claude/hooks/agent-worktree.sh guard" ]
 }
 
 @test "re-applying does not stack a second graphics hook" {
@@ -57,4 +57,28 @@ merge() {
   [ "$(jq '.hooks | has("WorktreeCreate") or has("WorktreeRemove")' <<<"$output")" = false ]
   # The other hooks still are, so the template did run.
   [ "$(jq '.hooks | has("SessionStart")' <<<"$output")" = true ]
+}
+
+@test "guard hook is registered once, waits, and has no matcher" {
+  mine='{"hooks":{"SessionStart":[{"matcher":"startup","hooks":[{"type":"command","command":"/opt/work-event.sh","async":true}]}]}}'
+  guard=/home/test/.claude/hooks/agent-worktree.sh\ guard
+  for os in linux darwin; do
+    once="$(merge "$mine" --override-data "{\"chezmoi\":{\"os\":\"$os\"}}")"
+    run merge "$once" --override-data "{\"chezmoi\":{\"os\":\"$os\"}}"
+    [ "$status" -eq 0 ]
+    [ "$output" = "$once" ]
+    # The whole entry: no matcher, so every way a session starts, and no async,
+    # so the session's first command waits for it.
+    [ "$(jq -c --arg c "$guard" '[.hooks.SessionStart[] | select(any(.hooks[]; .command == $c))]' <<<"$output")" = \
+      "[{\"hooks\":[{\"command\":\"$guard\",\"type\":\"command\"}]}]" ]
+    [ "$(jq -c '.hooks.SessionStart[0]' <<<"$output")" = "$(jq -cS '.hooks.SessionStart[0]' <<<"$mine")" ]
+  done
+}
+
+@test "guard hook is not registered on Windows" {
+  run merge '{}' --override-data '{"chezmoi":{"os":"windows"}}'
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '[.hooks[][].hooks[].command | select(contains("agent-worktree"))] | length' <<<"$output")" -eq 0 ]
+  # The other SessionStart hook still is, so the template did run.
+  [ "$(jq '.hooks.SessionStart | length' <<<"$output")" -eq 1 ]
 }

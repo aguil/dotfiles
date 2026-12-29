@@ -30,6 +30,14 @@ Use this file as the canonical, vendor-agnostic global instruction source.
   commands run in a git worktree act on the original checkout.
 - In any worktree, run `jj workspace root` before any other jj command. If it
   names a different checkout, stop.
+- If jj fails with `this-is-a-git-worktree-so-use-git-here-not-jj`, you are in a
+  git worktree and its `.jj/` is only a guard, put there to keep jj off the
+  original checkout. In that worktree, work with git on its branch, and leave
+  `.jj/` alone. Everywhere else in a jj repository, still use jj.
+  - `git clean -x`, `git clean -X` and `git stash -a` delete the guard. After
+    one of them, run `jj workspace root` again before any other jj command.
+  - Give `agents code-review` a PR with `--pr <n>`. Without it, its reviewers
+    are told to use jj, which fails there.
 - Isolate with `jj workspace add ../<name>`, run from the repository root. Use a
   sibling directory: a workspace has no `.git`, so `git` in a nested one acts on
   the original checkout. In a sibling one `git` does not work, and `gh` needs
