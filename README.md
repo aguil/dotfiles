@@ -85,6 +85,11 @@ that font. The UI font list may omit installed faces; prefer **`settings.json`**
 Neovim (`dot_config/nvim/init.lua`) sets **`vim.g.have_nerd_font`** so UI icons
 match that terminal baseline.
 
+**Claude desktop app:** its Terminal panel ignores Ghostty and uses the app's
+own **Settings > "Code font"**. Set it to `MesloLGM Nerd Font` by hand on each
+machine (chezmoi cannot manage it; the app keeps it in Chromium Local Storage).
+The `Brewfile` installs the font (`font-meslo-lg-nerd-font`).
+
 ## Prompt snippets
 
 Reusable prompt snippets live in `docs/prompts/`.
