@@ -1887,6 +1887,8 @@ require('lazy').setup({
 
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
+    -- Each plugin version only supports its own parser revisions.
+    build = ':TSUpdate',
     config = function()
       local parsers = {
         'bash',
