@@ -1,6 +1,9 @@
 # MesloLGM Nerd Font — matches Neovim (have_nerd_font), oh-my-posh, and other terminals.
 # Install: oh-my-posh font install Meslo, or brew install --cask font-meslo-lg-nerd-font
 font-family = "MesloLGM Nerd Font"
+# The Claude desktop app has its own font setting (Settings > "Code font") that
+# drives its Terminal panel and is not managed by chezmoi (it lives in the app's
+# Local Storage). Set it to the same family by hand on each machine.
 font-size = 12
 
 # Option = Alt, so tmux prefix + Alt bindings (layouts M-1..M-7, resize M-hjkl)
