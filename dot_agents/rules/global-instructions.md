@@ -39,9 +39,15 @@ Use this file as the canonical, vendor-agnostic global instruction source.
   - Give `agents code-review` a PR with `--pr <n>`. Without it, its reviewers
     are told to use jj, which fails there.
 - Isolate with `jj workspace add ../<name>`, run from the repository root. Use a
-  sibling directory: a workspace has no `.git`, so `git` in a nested one acts on
-  the original checkout. In a sibling one `git` does not work, and `gh` needs
-  `-R <owner/repo>`.
+  sibling directory. Whether the workspace has a `.git` depends on how it was
+  made:
+  - Since jj 0.46, `jj workspace add` in a colocated repository also makes a git
+    worktree there, so `git` and `gh` work in it. Still use jj for changes.
+    `jj workspace forget` removes the git worktree again.
+  - With `--no-colocate`, with an older jj, or when Claude Code's worktree hook
+    made it, there is no `.git`. `git` in a nested one acts on the original
+    checkout, `git` does not work in a sibling one, and `gh` needs
+    `-R <owner/repo>`.
 - Clean up in this order. First save the work: run `jj st` in the workspace,
   which records its files in a commit, and look for files jj does not record.
   `jj st` lists some under "Untracked paths", but not ignored files, files
