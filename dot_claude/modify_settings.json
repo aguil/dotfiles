@@ -1,7 +1,7 @@
 {{- /* chezmoi:modify-template */ -}}
 {{- /*
-Merge this repo's outputStyle, statusLine, SessionStart and Stop hooks, tool
-hooks, and worktree hooks into ~/.claude/settings.json.
+Merge transcript retention, outputStyle, statusLine, SessionStart and Stop
+hooks, tool hooks, and worktree hooks into ~/.claude/settings.json.
 
 chezmoi passes the current target content as .chezmoi.stdin and uses the
 output as the new content. Only the entries below are owned here; theme,
@@ -25,6 +25,8 @@ Output is re-serialized, so object keys come out sorted.
 {{- else -}}
 {{- $settings := fromJson $raw -}}
 {{- $home := .chezmoi.homeDir -}}
+{{- /* Six calendar months can span 184 days plus a daylight saving change. */ -}}
+{{- $_ := set $settings "cleanupPeriodDays" (max 185 (get $settings "cleanupPeriodDays")) -}}
 {{- $_ := set $settings "outputStyle" "neon-terse" -}}
 {{- $_ := set $settings "statusLine" (dict "type" "command" "command" (printf "%s/.local/bin/ai-statusline" $home) "padding" 2) -}}
 {{- $hooks := get $settings "hooks" | default dict -}}
