@@ -48,7 +48,6 @@ adopt = true
 "brew:git-quick-stats" = "latest"
 "brew:gource" = "latest"
 "brew:jj" = "latest"
-"brew:lazyjj" = "latest"
 "brew:legit" = "latest"
 "brew:tig" = "latest"
 
@@ -89,7 +88,6 @@ adopt = true
 # Cloud, data and services
 "brew:aws-iam-authenticator" = "latest"
 "brew:awscli" = "latest"
-"brew:gemini-cli" = "latest"
 "brew:gnupg" = "latest"
 "brew:helm" = "latest"
 "brew:k9s" = "latest"
