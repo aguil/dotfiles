@@ -422,6 +422,22 @@ backend = "npm:@aguil/work"
 [tools."npm:@aguil/work".options]
 allow_low_downloads = "true"
 
+[[tools."npm:@playwright/cli"]]
+version = "0.1.15"
+backend = "npm:@playwright/cli"
+
+[[tools."npm:@playwright/mcp"]]
+version = "0.0.83"
+backend = "npm:@playwright/mcp"
+
+[[tools."npm:chrome-devtools-mcp"]]
+version = "1.10.1"
+backend = "npm:chrome-devtools-mcp"
+
+[[tools."npm:mcp-remote"]]
+version = "0.1.38"
+backend = "npm:mcp-remote"
+
 [[tools.pre-commit]]
 version = "4.6.0"
 backend = "aqua:pre-commit/pre-commit"

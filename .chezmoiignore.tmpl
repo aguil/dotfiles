@@ -66,3 +66,9 @@ Library/
 {{- if ne .chezmoi.os "windows" }}
 .config/mise/conf.d/bootstrap-windows.toml
 {{- end }}
+
+{{- if ne .profile "work" }}
+# Review models and sidebar settings from the work machine.
+.config/agents/code-review/config.json
+.config/work/config.json
+{{- end }}

@@ -87,6 +87,9 @@ takes precedence.
 - GitHub CLI default config per profile via
   `dot_config/chezmoi/profile.d/01-gh-default-config.sh.tmpl` (`GH_CONFIG_DIR`
   for subprocess `gh`; shell `gh()` adds per-directory overrides).
+- Code-review models (`~/.config/agents/code-review/config.json`) and `work`
+  sidebar settings (`~/.config/work/config.json`), managed on `work` only via
+  `.chezmoiignore.tmpl`.
 - Windows-only `komorebi`/`whkd` assets via `.chezmoiignore.tmpl`.
 
 ## Optional gh auto-login via 1Password

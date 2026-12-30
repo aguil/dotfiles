@@ -1,0 +1,20 @@
+{
+  "agent-clis": [
+    "agent",
+    "cursor",
+    "cursor-agent",
+    "claude",
+    "codex",
+    "opencode"
+  ],
+  "auto-track": true,
+  "prompt-repos-on-new-window": true,
+  "repo-scan-dir": [
+    {{ printf "%s/dev/repos" .chezmoi.homeDir | toJson }}
+  ],
+  "checkout-base": "",
+  "sidebar-width": 40,
+  "sidebar-position": "right",
+  "session-shortcut-keys": "0123456789abcdefghijklmnopqrstuvwxyz",
+  "session-shortcut-index": "id"
+}
