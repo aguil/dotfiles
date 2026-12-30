@@ -10,10 +10,18 @@ fi
 if [ -n "$BREW_BIN" ]; then
     eval "$("$BREW_BIN" shellenv)"
     BREW_PREFIX="$("$BREW_BIN" --prefix)"
+elif [ -d "/opt/homebrew/bin" ]; then
+    # `mise bootstrap` installs packages here without installing brew itself.
+    BREW_PREFIX="/opt/homebrew"
+    export HOMEBREW_PREFIX="$BREW_PREFIX"
+    export HOMEBREW_CELLAR="$BREW_PREFIX/Cellar"
+    export HOMEBREW_REPOSITORY="$BREW_PREFIX"
+    export PATH="$BREW_PREFIX/bin:$BREW_PREFIX/sbin${PATH:+:$PATH}"
+    export INFOPATH="$BREW_PREFIX/share/info:${INFOPATH:-}"
+fi
 
-    if [ -d "$BREW_PREFIX/opt/coreutils/libexec/gnubin" ]; then
-        PATH="$BREW_PREFIX/opt/coreutils/libexec/gnubin:${PATH}"
-    fi
+if [ -n "${BREW_PREFIX:-}" ] && [ -d "$BREW_PREFIX/opt/coreutils/libexec/gnubin" ]; then
+    PATH="$BREW_PREFIX/opt/coreutils/libexec/gnubin:${PATH}"
 fi
 
 path_prepend() {
@@ -237,8 +245,8 @@ tmuxdev () {
     "$script_path" "$@"
 }
 # bash completions
-if command -v brew >/dev/null 2>&1; then
-    [[ -r "$(brew --prefix)/etc/profile.d/bash_completion.sh" ]] && . "$(brew --prefix)/etc/profile.d/bash_completion.sh"
+if [ -n "${BREW_PREFIX:-}" ]; then
+    [[ -r "$BREW_PREFIX/etc/profile.d/bash_completion.sh" ]] && . "$BREW_PREFIX/etc/profile.d/bash_completion.sh"
 fi
 
 if [ -f ~/.git-completion.bash ]; then
