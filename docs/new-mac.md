@@ -14,10 +14,6 @@ if you want the `brew` command.
   commits, and repos with no remote.
 - Copy Documents, Desktop, Downloads and any keys in `~/.gnupg`.
 - Export BetterTouchTool and Alfred settings from each app.
-- Copy agent setup that no dotfiles repo holds: the MCP server list in
-  `~/.claude.json` (check it for secrets first),
-  `~/.claude/hooks/work-event.sh`, `~/.claude/rm-guard`, `~/.agents/harnesses`
-  and `~/.local/bin/playwright-mcp-frugal*`.
 
 ## On the new Mac
 
@@ -52,13 +48,57 @@ if you want the `brew` command.
    `gh` and `op`.
 7. On a work Mac, sign in with `gh`, apply the work overlay (see its README),
    then run `mise bootstrap` again for the private Workiva tap.
-8. Log out and back in, so the macOS settings and login shell take effect.
+8. Install the agent pieces that come from packages:
+
+   ```bash
+   agents harness install code-review
+   ```
+
+   ```bash
+   agents skills install
+   ```
+
+   ```bash
+   work hooks install claude
+   ```
+
+   ```bash
+   work hooks install cursor
+   ```
+
+   Then the third-party skills:
+
+   ```bash
+   npx skills add vercel-labs/skills --global --skill find-skills
+   ```
+
+   ```bash
+   npx skills add danverbraganza/jujutsu-skill --global --skill jujutsu
+   ```
+
+   ```bash
+   npx skills add casey/just --global --skill just
+   ```
+
+   ```bash
+   npx skills add humanlayer/skills --global --skill show-me
+   ```
+
+9. Run `chezmoi apply` once more, so its hooks are merged with the ones just
+   installed. On a work Mac, apply the overlay again too: it adds the MCP
+   servers once Claude Code and Cursor are installed. Set up their credentials
+   with `wk-mcp setup`.
+10. Log out and back in, so the macOS settings and login shell take effect.
 
 ## By hand
 
 - Install Cursor, then run `brew bundle` in the chezmoi source for its
   extensions. This step needs Homebrew.
 - Import the BetterTouchTool and Alfred settings.
+- For the Playwright launcher from the work overlay, install the Frugal Message
+  Formatter in Chrome, then run `playwright-mcp-frugal-build-typelib` and
+  `playwright-mcp-frugal-seed`. It needs `developer-scripts` in
+  `~/dev/github/Workiva`.
 - Approve Accessibility, Input Monitoring and Screen Recording for the apps that
   ask.
 - Set the Claude desktop app's code font (see the README).
