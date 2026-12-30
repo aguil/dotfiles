@@ -101,6 +101,13 @@ if you want the `brew` command.
   `~/dev/github/Workiva`.
 - Approve Accessibility, Input Monitoring and Screen Recording for the apps that
   ask.
+- Set up the desktops, which macOS ties to each Mac and its displays:
+  - In Mission Control, add desktops until the main display has seven. Control-1
+    to Control-7 switch between them, and do nothing for a desktop that does not
+    exist.
+  - Set the wallpaper on each desktop, from the images in `~/Pictures`.
+  - For the Vivaldi web app that shows on every desktop, open it, right-click
+    its Dock icon, and choose Options > All Desktops.
 - Set the Claude desktop app's code font (see the README).
 - Sign in again to AWS, gcloud, Docker and Kubernetes.
 
