@@ -2,5 +2,5 @@
 --theme="tokyonight_night"
 --style="plain"
 
-# Chezmoi templates use .tmpl; map to Bash (see ranger executable_scope.sh).
+# Chezmoi templates use .tmpl; map to Bash.
 --map-syntax="*.tmpl:Bash"

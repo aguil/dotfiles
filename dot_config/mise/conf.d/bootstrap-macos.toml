@@ -1,0 +1,296 @@
+# macOS setup applied by `mise bootstrap`. Steps: docs/new-mac.md in the
+# chezmoi source. Nothing here runs on `chezmoi apply` or `mise install`.
+#
+# The work overlay adds its own file next to this one. Tools that mise manages
+# itself (just, neovim, vale, yazi, ...) stay in ../config.toml.
+
+[bootstrap.brew]
+# Keep an app that is already in /Applications (from Jamf, say) instead of
+# replacing it. An app that does not update itself must match the download.
+adopt = true
+
+[bootstrap.brew.taps]
+"hashicorp/tap" = "https://github.com/hashicorp/homebrew-tap.git"
+"jetbrains/utils" = "https://github.com/jetbrains/homebrew-utils.git"
+
+[bootstrap.packages]
+# Shell and terminal
+"brew:bash" = "latest"
+"brew:bash-completion@2" = "latest"
+"brew:bat" = "latest"
+"brew:btop" = "latest"
+"brew:coreutils" = "latest"
+"brew:eza" = "latest"
+"brew:fd" = "latest"
+"brew:fzf" = "latest"
+"brew:grc" = "latest"
+"brew:multitail" = "latest"
+"brew:oh-my-posh" = "latest"
+"brew:parallel" = "latest"
+"brew:pngpaste" = "latest"
+"brew:ripgrep" = "latest"
+"brew:sevenzip" = "latest"
+"brew:tmux" = "latest"
+"brew:tmuxp" = "latest"
+"brew:todo-txt" = "latest"
+"brew:tree" = "latest"
+"brew:wget" = "latest"
+"brew:zoxide" = "latest"
+
+# Version control
+"brew:chezmoi" = "latest"
+"brew:colordiff" = "latest"
+"brew:diffutils" = "latest"
+"brew:gh" = "latest"
+"brew:git" = "latest"
+"brew:git-delta" = "latest"
+"brew:git-extras" = "latest"
+"brew:git-quick-stats" = "latest"
+"brew:gource" = "latest"
+"brew:jj" = "latest"
+"brew:legit" = "latest"
+"brew:tig" = "latest"
+
+# Search and source tools
+"brew:ack" = "latest"
+"brew:actionlint" = "latest"
+"brew:cfr-decompiler" = "latest"
+"brew:cookiecutter" = "latest"
+"brew:cscope" = "latest"
+"brew:ctags" = "latest"
+"brew:detect-secrets" = "latest"
+"brew:jq" = "latest"
+"brew:lcov" = "latest"
+"brew:yq" = "latest"
+
+# Build tools and languages
+"brew:autoconf" = "latest"
+"brew:autoconf-archive" = "latest"
+"brew:automake" = "latest"
+"brew:cmake" = "latest"
+"brew:gcc" = "latest"
+"brew:gradle" = "latest"
+"brew:libtool" = "latest"
+"brew:lua" = "latest"
+"brew:make" = "latest"
+"brew:maven" = "latest"
+"brew:meson" = "latest"
+"brew:node" = "latest"
+"brew:pkgconf" = "latest"
+"brew:pyenv" = "latest"
+"brew:pyenv-virtualenv" = "latest"
+"brew:pyenv-virtualenvwrapper" = "latest"
+"brew:rbenv" = "latest"
+"brew:ruby-build" = "latest"
+"brew:xcodes" = "latest"
+"brew:yarn" = "latest"
+
+# Cloud, data and services
+"brew:aws-iam-authenticator" = "latest"
+"brew:awscli" = "latest"
+"brew:gnupg" = "latest"
+"brew:helm" = "latest"
+"brew:k9s" = "latest"
+"brew:libpq" = "latest"
+"brew:mysql-client" = "latest"
+"brew:selenium-server" = "latest"
+
+# Documents, diagrams and media
+"brew:adr-tools" = "latest"
+"brew:asciidoc" = "latest"
+"brew:asciidoctor" = "latest"
+"brew:ffmpeg" = "latest"
+"brew:ffmpeg-full" = "latest"
+"brew:ffmpeg@4" = "latest"
+"brew:ghostscript" = "latest"
+"brew:gifsicle" = "latest"
+"brew:gnumeric" = "latest"
+"brew:gnuplot" = "latest"
+"brew:graph-tool" = "latest"
+"brew:graphviz" = "latest"
+"brew:imagemagick" = "latest"
+"brew:imagemagick-full" = "latest"
+"brew:marp-cli" = "latest"
+"brew:mdbook" = "latest"
+"brew:mscgen" = "latest"
+"brew:pandoc" = "latest"
+"brew:pdfsandwich" = "latest"
+"brew:plantuml" = "latest"
+"brew:poppler" = "latest"
+"brew:resvg" = "latest"
+"brew:source-highlight" = "latest"
+"brew:sphinx-doc" = "latest"
+
+# Third-party taps
+"brew:hashicorp/tap/vault" = "latest"
+"brew:jetbrains/utils/kotlin-lsp" = "latest"
+
+# Apps
+"brew-cask:1password" = "latest"
+"brew-cask:1password-cli" = "latest"
+"brew-cask:adobe-acrobat-reader" = "latest"
+# Version 4, the one in use. Newer majors are separate casks.
+"brew-cask:alfred@4" = "latest"
+"brew-cask:basictex" = "latest"
+"brew-cask:bettertouchtool" = "latest"
+"brew-cask:bruno" = "latest"
+"brew-cask:claude" = "latest"
+"brew-cask:copilot-cli" = "latest"
+"brew-cask:docker-desktop" = "latest"
+"brew-cask:figma" = "latest"
+"brew-cask:gcloud-cli" = "latest"
+"brew-cask:ghostty" = "latest"
+"brew-cask:gimp" = "latest"
+"brew-cask:github" = "latest"
+"brew-cask:google-chrome" = "latest"
+"brew-cask:google-drive" = "latest"
+"brew-cask:jetbrains-toolbox" = "latest"
+"brew-cask:karabiner-elements" = "latest"
+"brew-cask:microsoft-office" = "latest"
+"brew-cask:microsoft-teams" = "latest"
+"brew-cask:miniforge" = "latest"
+"brew-cask:rescuetime" = "latest"
+"brew-cask:slack" = "latest"
+"brew-cask:visual-studio-code" = "latest"
+"brew-cask:vivaldi" = "latest"
+"brew-cask:xquartz" = "latest"
+"brew-cask:zoom" = "latest"
+
+# Fonts
+"brew-cask:font-meslo-lg-nerd-font" = "latest"
+"brew-cask:font-symbols-only-nerd-font" = "latest"
+
+[bootstrap.user]
+login_shell = "/opt/homebrew/bin/bash"
+
+# Values read from the previous Mac. mise never restarts the Dock or Finder:
+# log out and in after the first run.
+[bootstrap.settings.macos.dock]
+autohide = false
+orientation = "bottom"
+tilesize = 39
+
+[bootstrap.settings.macos.defaults.NSGlobalDomain]
+AppleInterfaceStyle = "Dark"
+AppleAccentColor = 3
+AppleHighlightColor = "0.752941 0.964706 0.678431 Green"
+AppleShowScrollBars = "Always"
+AppleActionOnDoubleClick = "Maximize"
+AppleKeyboardUIMode = 1
+ApplePressAndHoldEnabled = false
+NSTableViewDefaultSizeMode = 3
+"com.apple.keyboard.fnState" = true
+
+[bootstrap.settings.macos.defaults."com.apple.dock"]
+magnification = false
+mru-spaces = false
+expose-group-apps = false
+# Hot corners: bottom left sleeps the display, bottom right is off.
+wvous-bl-corner = 10
+wvous-bl-modifier = 0
+wvous-br-corner = 1
+wvous-br-modifier = 1048576
+
+[bootstrap.settings.macos.defaults."com.apple.finder"]
+AppleShowAllFiles = true
+FXPreferredViewStyle = "Nlsv"
+ShowExternalHardDrivesOnDesktop = true
+ShowHardDrivesOnDesktop = true
+ShowRemovableMediaOnDesktop = true
+
+[bootstrap.settings.macos.defaults."com.apple.AppleMultitouchTrackpad"]
+Clicking = true
+TrackpadThreeFingerDrag = true
+TrackpadThreeFingerHorizSwipeGesture = 0
+TrackpadThreeFingerVertSwipeGesture = 0
+TrackpadFourFingerHorizSwipeGesture = 0
+TrackpadFourFingerVertSwipeGesture = 2
+
+[bootstrap.settings.macos.defaults."com.apple.driver.AppleBluetoothMultitouch.trackpad"]
+Clicking = true
+TrackpadThreeFingerDrag = true
+
+[bootstrap.settings.macos.defaults."com.apple.menuextra.clock"]
+IsAnalog = false
+ShowDate = 0
+ShowDayOfWeek = true
+ShowSeconds = true
+
+[bootstrap.settings.macos.defaults."com.apple.spaces"]
+spans-displays = false
+
+[bootstrap.settings.macos.defaults."com.apple.WindowManager"]
+# Gaps between tiled windows.
+EnableTiledWindowMargins = true
+GloballyEnabled = false
+
+# The fn key changes the input source.
+[bootstrap.settings.macos.defaults."com.apple.HIToolbox"]
+AppleFnUsageType = 1
+
+# Keyboard shortcuts that differ from the macOS defaults, by Apple's numeric ID.
+# Parameters are character code (65535: none), key code and modifiers (262144:
+# Control, 786432: Control-Option). Log out and in to apply them.
+
+# Off: previous input source (Control-Space) and next (Control-Option-Space).
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["60"]
+value = { enabled = false, value = { type = "standard", parameters = [32, 49, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["61"]
+value = { enabled = false, value = { type = "standard", parameters = [32, 49, 786432] } }
+
+# On: Control-1 to Control-7 switch to that desktop.
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["118"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 18, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["119"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 19, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["120"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 20, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["121"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 21, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["122"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 23, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["123"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 22, 262144] } }
+
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "com.apple.symbolichotkeys"
+key = "AppleSymbolicHotKeys"
+path = ["124"]
+value = { enabled = true, value = { type = "standard", parameters = [65535, 26, 262144] } }
+
+# Off: the man page search service, which takes Command-Shift-A.
+[[bootstrap.settings.macos.defaults_entries]]
+domain = "pbs"
+key = "NSServicesStatus"
+path = ["com.apple.Terminal - Search man Page Index in Terminal - searchManPages"]
+value = { enabled_context_menu = false, enabled_services_menu = false, presentation_modes = { ContextMenu = false, ServicesMenu = false } }

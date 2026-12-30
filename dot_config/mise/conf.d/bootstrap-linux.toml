@@ -1,0 +1,59 @@
+# Ubuntu and WSL packages applied by `mise bootstrap`. Trimmed from
+# linux/apt-packages.txt: packages the base system already has are left out.
+# Tools that mise manages itself (just, node, neovim, vale, yazi, ...) stay in
+# ../config.toml.
+
+[bootstrap.packages]
+# Shell and terminal
+"apt:bat" = "latest"
+"apt:fd-find" = "latest"
+"apt:htop" = "latest"
+"apt:jq" = "latest"
+"apt:less" = "latest"
+"apt:ripgrep" = "latest"
+"apt:screen" = "latest"
+"apt:tmux" = "latest"
+"apt:unzip" = "latest"
+"apt:vim" = "latest"
+
+# Version control
+"apt:git" = "latest"
+"apt:git-delta" = "latest"
+"apt:tig" = "latest"
+
+# Build tools and languages
+"apt:build-essential" = "latest"
+"apt:checkinstall" = "latest"
+"apt:erlang-crypto" = "latest"
+"apt:erlang-dev" = "latest"
+"apt:libncurses-dev" = "latest"
+"apt:libopengl-dev" = "latest"
+"apt:libssl-dev" = "latest"
+"apt:python3" = "latest"
+"apt:python3-pip" = "latest"
+"apt:python3-venv" = "latest"
+"apt:zlib1g-dev" = "latest"
+
+# Network and system
+"apt:ca-certificates" = "latest"
+"apt:curl" = "latest"
+"apt:gnupg" = "latest"
+"apt:inotify-tools" = "latest"
+"apt:iputils-ping" = "latest"
+"apt:netcat-openbsd" = "latest"
+"apt:socat" = "latest"
+
+# Databases
+"apt:libodbc2" = "latest"
+"apt:odbc-postgresql" = "latest"
+"apt:postgresql" = "latest"
+"apt:postgresql-contrib" = "latest"
+
+# Images and desktop (WSLg)
+"apt:dbus-x11" = "latest"
+"apt:fonts-ubuntu" = "latest"
+"apt:gimp" = "latest"
+"apt:highlight" = "latest"
+"apt:imagemagick" = "latest"
+"apt:libsixel-bin" = "latest"
+"apt:x11-apps" = "latest"

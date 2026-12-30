@@ -1,5 +1,10 @@
 
-. "$HOME/.local/bin/env"
+# The uv installer writes this file, so a new machine does not have it yet.
+if [ -r "$HOME/.local/bin/env" ]; then
+  . "$HOME/.local/bin/env"
+else
+  export PATH="$HOME/.local/bin:$PATH"
+fi
 {{- if eq .chezmoi.os "windows" }}
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 {{- end }}

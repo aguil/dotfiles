@@ -50,3 +50,19 @@ komorebi.json
 # WSL-only wl-paste shim for Windows clipboard images in agent Ctrl+V.
 .local/bin/wl-paste
 {{- end }}
+
+{{- if ne .chezmoi.os "darwin" }}
+# macOS-only: bootstrap packages and settings, and app config.
+.config/mise/conf.d/bootstrap-macos.toml
+.config/btop/
+.config/karabiner/
+Library/
+{{- end }}
+
+{{- if ne .chezmoi.os "linux" }}
+.config/mise/conf.d/bootstrap-linux.toml
+{{- end }}
+
+{{- if ne .chezmoi.os "windows" }}
+.config/mise/conf.d/bootstrap-windows.toml
+{{- end }}
