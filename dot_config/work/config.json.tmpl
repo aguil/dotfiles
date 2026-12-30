@@ -10,7 +10,7 @@
   "auto-track": true,
   "prompt-repos-on-new-window": true,
   "repo-scan-dir": [
-    "{{ .chezmoi.homeDir }}/dev/repos"
+    {{ printf "%s/dev/repos" .chezmoi.homeDir | toJson }}
   ],
   "checkout-base": "",
   "sidebar-width": 40,
