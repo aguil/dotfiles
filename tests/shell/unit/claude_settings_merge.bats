@@ -1,7 +1,6 @@
 #!/usr/bin/env bats
 
-# dot_claude/modify_settings.json owns a few hooks in ~/.claude/settings.json.
-# It must add them without dropping the operator's own hooks or settings.
+# Merge shared Claude settings without dropping local hooks or preferences.
 
 setup() {
   REPO_ROOT="$(cd "${BATS_TEST_DIRNAME}/../../.." && pwd)"
@@ -17,6 +16,24 @@ merge() {
   shift
   printf '%s' "$settings" |
     HOME=/home/test chezmoi execute-template --source "$REPO_ROOT" "$@" --with-stdin "$(cat "$TEMPLATE")"
+}
+
+@test "Claude keeps at least six months of transcripts on every platform" {
+  for os in darwin windows linux; do
+    run merge '' --override-data "{\"chezmoi\":{\"os\":\"$os\"}}"
+    [ "$status" -eq 0 ]
+    jq -e '.cleanupPeriodDays == 185' <<<"$output"
+  done
+}
+
+@test "raise short retention periods without shortening longer ones" {
+  run merge '{"cleanupPeriodDays":30}'
+  [ "$status" -eq 0 ]
+  jq -e '.cleanupPeriodDays == 185' <<<"$output"
+
+  run merge '{"cleanupPeriodDays":365}'
+  [ "$status" -eq 0 ]
+  jq -e '.cleanupPeriodDays == 365' <<<"$output"
 }
 
 @test "SessionStart gains the graphics hook and keeps existing hooks" {
