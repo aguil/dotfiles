@@ -48,7 +48,21 @@ if you want the `brew` command.
    `gh` and `op`.
 7. On a work Mac, sign in with `gh`, apply the work overlay (see its README),
    then run `mise bootstrap` again for the private Workiva tap.
-8. Install the agent pieces that come from packages:
+8. Open a new terminal and install the mise tools. `mise bootstrap` should have
+   done this, but on one new Mac it finished without an error and installed none
+   of them:
+
+   ```bash
+   mise install
+   ```
+
+   This should list nothing:
+
+   ```bash
+   mise ls --missing
+   ```
+
+9. Install the agent pieces that come from packages:
 
    ```bash
    agents harness install code-review
@@ -84,11 +98,11 @@ if you want the `brew` command.
    npx skills add humanlayer/skills --global --skill show-me
    ```
 
-9. Run `chezmoi apply` once more, so its hooks are merged with the ones just
-   installed. On a work Mac, apply the overlay again too: it adds the MCP
-   servers once Claude Code and Cursor are installed. Set up their credentials
-   with `wk-mcp setup`.
-10. Log out and back in, so the macOS settings and login shell take effect.
+10. Run `chezmoi apply` once more, so its hooks are merged with the ones just
+    installed. On a work Mac, apply the overlay again too: it adds the MCP
+    servers once Claude Code and Cursor are installed. Set up their credentials
+    with `wk-mcp setup`.
+11. Log out and back in, so the macOS settings and login shell take effect.
 
 ## By hand
 
