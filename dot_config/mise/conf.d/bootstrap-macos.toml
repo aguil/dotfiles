@@ -148,7 +148,6 @@ adopt = true
 "brew-cask:karabiner-elements" = "latest"
 "brew-cask:microsoft-office" = "latest"
 "brew-cask:microsoft-teams" = "latest"
-"brew-cask:miniforge" = "latest"
 "brew-cask:rescuetime" = "latest"
 "brew-cask:slack" = "latest"
 "brew-cask:visual-studio-code" = "latest"
