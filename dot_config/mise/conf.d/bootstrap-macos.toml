@@ -104,7 +104,6 @@ adopt = true
 "brew:ffmpeg@4" = "latest"
 "brew:ghostscript" = "latest"
 "brew:gifsicle" = "latest"
-"brew:gnumeric" = "latest"
 "brew:gnuplot" = "latest"
 "brew:graph-tool" = "latest"
 "brew:graphviz" = "latest"
