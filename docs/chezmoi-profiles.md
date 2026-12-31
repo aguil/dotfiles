@@ -142,6 +142,10 @@ export CHEZMOI_FJ_DATA_HOME="$HOME/.local/share/fj-personal"
 These values are captured in `.chezmoi.toml.tmpl` with `promptStringOnce` during
 `chezmoi init` and persisted in chezmoi state.
 
+The `work` profile is never asked for the 1Password references. To use Codeberg
+on a work machine, set `codeberg.sshKeyOpRef` with `chezmoi edit-config`. While
+it is empty there, the SSH key hook says nothing.
+
 The shell `gh` wrapper can also be extended by overlays. Install route files in
 `~/.config/chezmoi/gh-routes.d/*.sh` and call:
 
