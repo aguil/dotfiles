@@ -11,7 +11,6 @@ adopt = true
 
 [bootstrap.brew.taps]
 "hashicorp/tap" = "https://github.com/hashicorp/homebrew-tap.git"
-"jetbrains/utils" = "https://github.com/jetbrains/homebrew-utils.git"
 
 [bootstrap.packages]
 # Shell and terminal
@@ -120,9 +119,8 @@ adopt = true
 "brew:source-highlight" = "latest"
 "brew:sphinx-doc" = "latest"
 
-# Third-party taps
+# Third-party tap
 "brew:hashicorp/tap/vault" = "latest"
-"brew:jetbrains/utils/kotlin-lsp" = "latest"
 
 # Apps
 "brew-cask:1password" = "latest"
@@ -145,6 +143,7 @@ adopt = true
 "brew-cask:google-drive" = "latest"
 "brew-cask:jetbrains-toolbox" = "latest"
 "brew-cask:karabiner-elements" = "latest"
+"brew-cask:kotlin-lsp" = "latest"
 "brew-cask:microsoft-office" = "latest"
 "brew-cask:microsoft-teams" = "latest"
 "brew-cask:rescuetime" = "latest"
