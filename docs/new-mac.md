@@ -108,6 +108,10 @@ if you want the `brew` command.
   - Set the wallpaper on each desktop, from the images in `~/Pictures`.
   - For the Vivaldi web app that shows on every desktop, open it, right-click
     its Dock icon, and choose Options > All Desktops.
+- If you need conda, run the installer from
+  <https://github.com/conda-forge/miniforge>. Keep its default folder,
+  `~/miniforge3`, which the shell profile loads. mise cannot install the
+  `miniforge` cask: it rejects the conditions on the cask's cleanup steps.
 - Set the Claude desktop app's code font (see the README).
 - Sign in again to AWS, gcloud, Docker and Kubernetes.
 
